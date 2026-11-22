@@ -204,4 +204,4 @@ Licensed under the Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTIC
 
 ## Contact
 
-Questions and private security reports: contact@mohitarora.me. See [SECURITY.md](SECURITY.md).
+Questions and ideas: [GitHub Discussions](https://github.com/Arora-Sir/CopyClip/discussions). Bugs and feature requests: [GitHub Issues](https://github.com/Arora-Sir/CopyClip/issues). Private matters and security reports: contact@mohitarora.me. See [SECURITY.md](SECURITY.md).
