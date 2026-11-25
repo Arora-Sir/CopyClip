@@ -1,0 +1,113 @@
+//! Shell and registry helpers: Explorer refresh, opening folders, the HKCU Run value, job objects.
+
+use std::path::Path;
+
+use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+use windows_sys::Win32::System::JobObjects::*;
+use windows_sys::Win32::System::Registry::*;
+use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_SET_QUOTA, PROCESS_TERMINATE};
+use windows_sys::Win32::UI::Shell::{SHChangeNotify, ShellExecuteW, SHCNE_CREATE, SHCNE_DELETE, SHCNF_PATHW};
+use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+use crate::wide;
+
+const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+
+/// Tell Explorer a file appeared or vanished, so an open folder view refreshes at once.
+pub fn notify_file(path: &Path, deleted: bool) {
+    let w = wide(&path.to_string_lossy());
+    unsafe {
+        SHChangeNotify(if deleted { SHCNE_DELETE } else { SHCNE_CREATE } as i32, SHCNF_PATHW, w.as_ptr() as _, std::ptr::null());
+    }
+}
+
+/// Open a folder or file with its default handler.
+pub fn open_path(path: &Path) -> Result<(), String> {
+    let w = wide(&path.to_string_lossy());
+    let verb = wide("open");
+    let r = unsafe { ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), w.as_ptr(), std::ptr::null(), std::ptr::null(), SW_SHOWNORMAL) };
+    if (r as isize) > 32 {
+        Ok(())
+    } else {
+        Err(format!("ShellExecute returned {}", r as isize))
+    }
+}
+
+/// Set or remove a value under HKCU Run.
+pub fn set_autostart(value_name: &str, command: Option<&str>) -> Result<(), String> {
+    let key = wide(RUN_KEY);
+    let name = wide(value_name);
+    unsafe {
+        let rc = match command {
+            Some(cmd) => {
+                let data = wide(cmd);
+                RegSetKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), REG_SZ, data.as_ptr() as _, (data.len() * 2) as u32)
+            }
+            None => {
+                let rc = RegDeleteKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr());
+                if rc == 2 { 0 } else { rc }
+            }
+        };
+        if rc == 0 { Ok(()) } else { Err(format!("registry error {rc}")) }
+    }
+}
+
+/// Read the HKCU Run value, if any.
+pub fn autostart_command(value_name: &str) -> Option<String> {
+    let key = wide(RUN_KEY);
+    let name = wide(value_name);
+    let mut buf = vec![0u16; 2048];
+    let mut size = (buf.len() * 2) as u32;
+    let rc = unsafe {
+        RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), buf.as_mut_ptr() as _, &mut size)
+    };
+    if rc != 0 {
+        return None;
+    }
+    let n = (size as usize / 2).saturating_sub(1);
+    Some(String::from_utf16_lossy(&buf[..n]))
+}
+
+/// A job object that kills every process in it when the last handle closes, so the worker dies with its supervisor.
+pub struct KillOnCloseJob(HANDLE);
+
+unsafe impl Send for KillOnCloseJob {}
+
+impl KillOnCloseJob {
+    pub fn new() -> Option<Self> {
+        unsafe {
+            let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+            if job.is_null() {
+                return None;
+            }
+            let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            let ok = SetInformationJobObject(job, JobObjectExtendedLimitInformation, &info as *const _ as _, std::mem::size_of_val(&info) as u32);
+            if ok == 0 {
+                CloseHandle(job);
+                return None;
+            }
+            Some(KillOnCloseJob(job))
+        }
+    }
+
+    pub fn assign(&self, pid: u32) -> bool {
+        unsafe {
+            let p = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, 0, pid);
+            if p.is_null() {
+                return false;
+            }
+            let ok = AssignProcessToJobObject(self.0, p) != 0;
+            CloseHandle(p);
+            ok
+        }
+    }
+}
+
+impl Drop for KillOnCloseJob {
+    fn drop(&mut self) {
+        unsafe {
+            CloseHandle(self.0);
+        }
+    }
+}
