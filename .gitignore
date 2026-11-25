@@ -41,6 +41,9 @@ copyclip.key
 bin/
 *.dex
 *.class
+# Rust build output and debug symbols (cargo, Tauri).
+target/
+*.pdb
 
 # --- reference clones ----------------------------------------------------
 # reference-projects holds shallow clones of upstream projects for reference. They carry

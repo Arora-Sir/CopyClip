@@ -77,6 +77,12 @@ class PatternTests(unittest.TestCase):
         self.assertFalse(ps._scannable("tests/unit/test_privacy_scan.py"))
         self.assertTrue(ps._scannable("docs/bugs/BUG-001.md"))
 
+    def test_rust_and_installer_sources_are_scanned(self):
+        for rel in ("rust/crates/copyclip-core/src/lib.rs", "rust/Cargo.lock", "rust/app/copyclip.rc",
+                    "rust/app/app.manifest", "rust/app/installer.nsi", "rust/app/hooks.nsh"):
+            self.assertTrue(ps._scannable(rel), rel)
+        self.assertFalse(ps._scannable("rust/target/release/CopyClip.pdb"))
+
 
 class FileScanTests(unittest.TestCase):
     def test_scan_files_reads_real_files_and_skips_huge_ones(self):
