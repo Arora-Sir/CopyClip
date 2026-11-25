@@ -15,6 +15,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import shlex
 import subprocess
 import sys
 import threading
@@ -22,6 +23,14 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+
+
+def daemon_command(*extra: str) -> list[str]:
+    """The daemon this script drives. COPYCLIP_DAEMON_CMD swaps in another build, such as the Rust exe."""
+    custom = os.environ.get("COPYCLIP_DAEMON_CMD")
+    if custom:
+        return [*shlex.split(custom, posix=False), *extra]
+    return [sys.executable, "-u", os.path.join(ROOT, "copyclip.py"), *extra]
 sys.path.insert(0, ROOT)
 
 import winclip  # noqa: E402
@@ -76,7 +85,7 @@ def main() -> int:
         return 2
 
     print("starting daemon...")
-    proc = subprocess.Popen([sys.executable, "-u", os.path.join(ROOT, "copyclip.py")],
+    proc = subprocess.Popen(daemon_command(),
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             text=True, cwd=ROOT)
     lines: list[str] = []

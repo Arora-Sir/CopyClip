@@ -80,7 +80,8 @@ class ControlService:
                  rollover_logs: Callable[[], None] | None = None,
                  pick_folder: Callable[[str], str | None] | None = None,
                  open_window: Callable[[str], None] | None = None,
-                 quit_app: Callable[[], None] | None = None) -> None:
+                 quit_app: Callable[[], None] | None = None,
+                 state_dir: str | None = None) -> None:
         self.hub = hub
         self.config_path = config_path
         self.logs_dir = logs_dir
@@ -98,7 +99,8 @@ class ControlService:
         self._pause_timer: threading.Timer | None = None
         self.paused_until: float | None = None
         self._ui_last_ping = 0.0
-        self._paused_devices_path = os.path.join(self.root_dir, "state", "paused_devices.json")
+        self._paused_devices_path = os.path.join(state_dir or os.path.join(self.root_dir, "state"),
+                                                 "paused_devices.json")
         self._load_paused_devices()
         self._nav = {"route": "", "id": 0}
         self._cfg_lock = threading.Lock()

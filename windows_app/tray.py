@@ -34,9 +34,10 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 
 import winclip  # noqa: E402
-from copyclip import build_hub, build_push_listener, load_config, setup_logging  # noqa: E402
+from copyclip import build_hub, build_push_listener, load_config  # noqa: E402
 from core import config as cfgmod  # noqa: E402
-from core.single_instance import AlreadyRunning, SingleInstance  # noqa: E402
+from core import logsetup as _logsetup  # noqa: E402
+from core.single_instance import MUTEX_NAME, AlreadyRunning, SingleInstance  # noqa: E402
 from windows_app import fileacl, launcher  # noqa: E402
 from windows_app.control_api import ControlServer  # noqa: E402
 from windows_app.service import ControlService  # noqa: E402
@@ -168,9 +169,10 @@ def _enable_dark_mode(hwnd: int) -> None:
 
 class TrayApp:
     def __init__(self, hub, cfg: dict, service: ControlService, server: ControlServer | None,
-                 legacy_ui: bool = False) -> None:
+                 legacy_ui: bool = False, config_path: str = "") -> None:
         self.hub = hub
         self.cfg = cfg
+        self.config_path = config_path or os.path.join(HERE, "config.json")
         self.service = service
         self.server = server
         self.legacy_ui = legacy_ui
@@ -320,7 +322,7 @@ class TrayApp:
             return
         self._last_click = now
         try:
-            mode = cfgmod.load_config(os.path.join(HERE, "config.json"), validate_values=False)["tray_left_click"]
+            mode = cfgmod.load_config(self.config_path, validate_values=False)["tray_left_click"]
         except Exception:
             mode = "window"
         self.open_ui(flyout=(mode == "flyout" and not self.legacy_ui))
@@ -446,9 +448,10 @@ def _write_control_file(path: str, server: ControlServer) -> None:
     fileacl.write_private(path, json.dumps({"port": server.port, "token": server.token, "pid": os.getpid()}))
 
 
-def _restart_self() -> None:
-    """Start a replacement tray (which takes over from this one) and let it open the window."""
-    subprocess.Popen([_windowless_python(), os.path.abspath(__file__), "--replace", "--open-ui"],
+def _restart_self(passthrough: list[str], headless: bool) -> None:
+    """Start a replacement tray (which takes over from this one) with the same flags, and let it open the window."""
+    extra = [] if headless else ["--open-ui"]
+    subprocess.Popen([_windowless_python(), os.path.abspath(__file__), *passthrough, "--replace", *extra],
                      close_fds=True, cwd=HERE)
 
 
@@ -458,21 +461,38 @@ def main() -> int:
                     help="stop an already-running CopyClip and take over")
     ap.add_argument("--open-ui", action="store_true", help="open the window once started")
     ap.add_argument("--legacy-ui", action="store_true", help="use the old Tk dashboard")
+    ap.add_argument("--config", default=os.path.join(HERE, "config.json"), help="config file to run with")
+    ap.add_argument("--logs-dir", default=os.path.join(HERE, "logs"), help="folder for copyclip.log and crash.log")
+    ap.add_argument("--instance", default="", help="run beside another CopyClip under its own mutex (tests only)")
+    ap.add_argument("--headless", action="store_true", help="no tray icon, window or autostart change, stop with POST /api/quit")
+    ap.add_argument("--no-clipboard", action="store_true", help="keep this PC's clip in memory and never touch the Windows clipboard")
     args = ap.parse_args()
+    if args.instance and not cfgmod.NAME_RE.match(args.instance):
+        print("--instance must be 1-32 letters, digits, hyphens or underscores", file=sys.stderr)
+        return 2
+    passthrough = ["--config", args.config, "--logs-dir", args.logs_dir]
+    passthrough += ["--instance", args.instance] if args.instance else []
+    passthrough += ["--headless"] if args.headless else []
+    passthrough += ["--no-clipboard"] if args.no_clipboard else []
 
-    config_path = os.path.join(HERE, "config.json")
+    config_path = os.path.abspath(args.config)
     try:
         cfg = load_config(config_path)
     except cfgmod.ConfigError as exc:
         # No console under pythonw, so say it where the user will look.
         message = "config.json has problems:\n  - " + "\n  - ".join(exc.problems)
-        ctypes.windll.user32.MessageBoxW(None, message, "CopyClip cannot start", 0x10)
+        if args.headless:
+            print(message, file=sys.stderr)
+        else:
+            ctypes.windll.user32.MessageBoxW(None, message, "CopyClip cannot start", 0x10)
         return 2
-    setup_logging(cfg["log_level"])
+    logs_dir = os.path.abspath(args.logs_dir)
+    _logsetup.setup_logging(cfg["log_level"], logs_dir)
 
     # Same guard copyclip.py's own main() uses (BUG-003): refuse to run twice rather than
     # duplicate every write to every device.
-    guard = SingleInstance(os.path.join(HERE, cfg["state_dir"], "copyclip.pid"))
+    mutex = MUTEX_NAME + (f"-{args.instance}" if args.instance else "")
+    guard = SingleInstance(os.path.join(HERE, cfg["state_dir"], "copyclip.pid"), mutex_name=mutex)
     try:
         guard.acquire(replace=args.replace)
     except AlreadyRunning:
@@ -480,20 +500,25 @@ def main() -> int:
         return 0
 
     from core.logsetup import install_crash_diagnostics
-    install_crash_diagnostics(os.path.join(HERE, "logs"), os.path.join(HERE, cfg["state_dir"]),
-                              replaced_old=bool(args.replace))
+    state_dir = os.path.join(HERE, cfg["state_dir"])
+    install_crash_diagnostics(logs_dir, state_dir, replaced_old=bool(args.replace))
     # The mesh key inherits the drive's ACL, which lets every local account read it.
     fileacl.restrict_to_current_user(os.path.join(HERE, cfg["key_file"]))
 
-    try:
-        if cfg.get("autostart", True):
-            register_autostart()
-        else:
-            unregister_autostart()
-    except OSError:
-        log.exception("could not update autostart (non-fatal, sync still runs this session)")
+    if not args.headless:
+        try:
+            if cfg.get("autostart", True):
+                register_autostart()
+            else:
+                unregister_autostart()
+        except OSError:
+            log.exception("could not update autostart (non-fatal, sync still runs this session)")
 
-    hub = build_hub(cfg)
+    memory_laptop = None
+    if args.no_clipboard:
+        from nodes.memory_node import MemoryClipboardNode
+        memory_laptop = MemoryClipboardNode("laptop")
+    hub = build_hub(cfg, laptop=memory_laptop)
     hub.activity.set_previews(cfg.get("activity_previews", True))
     push_listener = build_push_listener(cfg, hub)
     hub.start()
@@ -503,18 +528,24 @@ def main() -> int:
              ", ".join(d["name"] for d in cfg["devices"] if d.get("enabled", True)))
 
     app_ref: dict[str, TrayApp] = {}
-    logs_dir = os.path.join(HERE, "logs")
+    stop_headless = threading.Event()
     service = ControlService(
         hub, config_path=config_path, logs_dir=logs_dir,
         key_path=os.path.join(HERE, cfg["key_file"]), push_listener=push_listener, root_dir=HERE,
-        read_clipboard=winclip.read_text, restart=_restart_self, pick_folder=launcher.pick_folder,
+        read_clipboard=memory_laptop.read_text if memory_laptop else winclip.read_text,
+        restart=lambda: _restart_self(passthrough, args.headless),
+        pick_folder=None if args.headless else launcher.pick_folder,
         rollover_logs=_rollover_logs,
-        open_window=lambda route: app_ref["app"].open_ui(route),
-        quit_app=lambda: app_ref["app"].quit())
-    service.side_effects["autostart"] = lambda v: register_autostart() if v else unregister_autostart()
+        open_window=None if args.headless else (lambda route: app_ref["app"].open_ui(route)),
+        quit_app=stop_headless.set if args.headless else (lambda: app_ref["app"].quit()),
+        state_dir=state_dir)
+    if args.headless:
+        service.side_effects["autostart"] = lambda v: None
+    else:
+        service.side_effects["autostart"] = lambda v: register_autostart() if v else unregister_autostart()
 
     server = None
-    control_file = os.path.join(HERE, cfg["state_dir"], "control.json")
+    control_file = os.path.join(state_dir, "control.json")
     try:
         server = ControlServer(service)
         server.start()
@@ -522,12 +553,18 @@ def main() -> int:
     except OSError:
         log.exception("control API could not start; the window and --status are unavailable")
 
-    app = TrayApp(hub, cfg, service, server, legacy_ui=args.legacy_ui or server is None)
+    app = TrayApp(hub, cfg, service, server, legacy_ui=args.legacy_ui or server is None,
+                  config_path=config_path)
     app_ref["app"] = app
-    if args.open_ui:
+    if args.open_ui and not args.headless:
         threading.Timer(1.0, app.open_ui).start()
     try:
-        app.run()
+        if args.headless:
+            log.info("headless: no tray icon or window, stop with POST /api/quit")
+            while not stop_headless.wait(0.5):
+                pass
+        else:
+            app.run()
     finally:
         if server is not None:
             server.stop()

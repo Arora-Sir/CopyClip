@@ -88,9 +88,10 @@ def make_transport_factory(cfg: dict, dev: dict):
     raise TransportError(f"unknown transport {kind!r} for device {dev.get('name')!r}")
 
 
-def build_hub(cfg: dict) -> Hub:
+def build_hub(cfg: dict, laptop=None) -> Hub:
+    """`laptop` replaces the real Windows clipboard node, used by `tray.py --no-clipboard`."""
     wipe_s = float(cfg.get("sensitive_wipe_s", 10.0))
-    laptop = WindowsNode(
+    laptop = laptop or WindowsNode(
         "laptop",
         screenshot_dir=cfg.get("screenshot_backup_dir") or None,
         screenshot_include_devices=cfg.get("screenshot_backup_include_devices", True),

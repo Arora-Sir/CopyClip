@@ -3,6 +3,7 @@
     python tools/run_tests.py                 # unit tier plus clipboard-free legacy scripts
     python tools/run_tests.py --system        # real Windows clipboard/WIC/mutex tests
     python tools/run_tests.py --device tests/test_e2e.py   # hardware script, explicit opt-in
+    python tools/run_tests.py --blackbox "python windows_app/tray.py"   # any daemon, from outside
 
 Tiers
     unit    tests/unit/*, plus tests/test_android_node.py (fake transports only).
@@ -12,6 +13,10 @@ Tiers
             tier refuses to run while the daemon holds its single-instance mutex, and it
             needs COPYCLIP_SYSTEM_TESTS=1.
     device  Hardware scripts. Need COPYCLIP_DEVICE_TESTS=1 and an explicit script path.
+    blackbox tests/blackbox/*. Starts the given daemon command with --headless --no-clipboard
+            --instance blackbox and a temp config, then drives it only through its control API,
+            its push port and fake TCP devices. Safe beside the production daemon: its own mutex,
+            ports, state and logs, and it never touches the Windows clipboard or a real device.
 """
 
 from __future__ import annotations
@@ -57,11 +62,29 @@ def run_unit() -> bool:
     return result.wasSuccessful()
 
 
+def run_blackbox(command: str) -> bool:
+    sys.path.insert(0, ROOT)
+    os.environ["COPYCLIP_BLACKBOX_CMD"] = command
+    suite = unittest.defaultTestLoader.discover(os.path.join(TESTS, "blackbox"), top_level_dir=ROOT)
+    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    from tests.blackbox import harness
+    if harness._TARGET is not None:
+        harness._TARGET.stop()
+    return result.wasSuccessful()
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--system", action="store_true", help="run the real-clipboard tier")
     ap.add_argument("--device", nargs="+", metavar="SCRIPT", help="run hardware scripts")
+    ap.add_argument("--blackbox", metavar="COMMAND", help="run the black-box tier against a daemon command")
     args = ap.parse_args()
+
+    if args.blackbox:
+        ok = run_blackbox(args.blackbox)
+        print()
+        print("RESULT:", "PASS" if ok else "FAIL")
+        return 0 if ok else 1
 
     if args.device:
         if os.environ.get("COPYCLIP_DEVICE_TESTS") != "1":
