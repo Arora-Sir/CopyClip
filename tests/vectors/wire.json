@@ -1,0 +1,253 @@
+{
+  "_about": "ClipBridge line protocol as AndroidNode speaks it. clip and desc are null when the line is dropped.",
+  "outbound_text": [
+    {
+      "text": "hello é",
+      "sensitive": false,
+      "line": "SET aGVsbG8gw6k="
+    },
+    {
+      "text": "123456",
+      "sensitive": true,
+      "line": "SETS MTIzNDU2"
+    },
+    {
+      "text": "",
+      "sensitive": false,
+      "line": "SET "
+    },
+    {
+      "text": "line1\r\nline2",
+      "sensitive": false,
+      "line": "SET bGluZTENCmxpbmUy"
+    },
+    {
+      "text": "مرحبا 😀",
+      "sensitive": false,
+      "line": "SET 2YXYsdit2KjYpyDwn5iA"
+    }
+  ],
+  "inbound": [
+    {
+      "line": "CLIP text/plain 0 aGk=",
+      "clip": {
+        "mime": "text/plain",
+        "sensitive": false,
+        "hex": "6869",
+        "sha256": "8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4"
+      },
+      "desc": null
+    },
+    {
+      "line": "CLIP text/plain 1 MTIzNDU2",
+      "clip": {
+        "mime": "text/plain",
+        "sensitive": true,
+        "hex": "313233343536",
+        "sha256": "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92"
+      },
+      "desc": null
+    },
+    {
+      "line": "CLIP text/plain 0 2YXYsdit2KjYpyDwn5iA",
+      "clip": {
+        "mime": "text/plain",
+        "sensitive": false,
+        "hex": "d985d8b1d8add8a8d8a720f09f9880",
+        "sha256": "a17a1a2b92b4f6b58a9289f9c480f0467325371a85976f5c33b26501522d6ee9"
+      },
+      "desc": null
+    },
+    {
+      "line": "CLIP text/html 0 PGI+eDwvYj4=",
+      "clip": {
+        "mime": "text/html",
+        "sensitive": false,
+        "hex": "3c623e783c2f623e",
+        "sha256": "e31e3a8eedaa655937bfed7e66be6af1ec5b31b3850ac669dedda6c3de453c79"
+      },
+      "desc": null
+    },
+    {
+      "line": "CLIP text/plain 0 aGk",
+      "clip": null,
+      "desc": null
+    },
+    {
+      "line": "CLIP text/plain 0 aG k=",
+      "clip": {
+        "mime": "text/plain",
+        "sensitive": false,
+        "hex": "6869",
+        "sha256": "8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4"
+      },
+      "desc": null
+    },
+    {
+      "line": "CLIP",
+      "clip": null,
+      "desc": null
+    },
+    {
+      "line": "CLIP text/plain 0",
+      "clip": null,
+      "desc": null
+    },
+    {
+      "line": "CLIP text/plain 0 !!!notbase64@@@",
+      "clip": null,
+      "desc": null
+    },
+    {
+      "line": "DESC text/plain 0 1700000000 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 42",
+      "clip": null,
+      "desc": {
+        "mime": "text/plain",
+        "sensitive": false,
+        "ts": 1700000000,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "char_len": 42
+      }
+    },
+    {
+      "line": "DESC text/plain 0 5 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "clip": null,
+      "desc": {
+        "mime": "text/plain",
+        "sensitive": false,
+        "ts": 5,
+        "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "char_len": 0
+      }
+    },
+    {
+      "line": "DESC image/png 1 9 cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc 0 extra",
+      "clip": null,
+      "desc": {
+        "mime": "image/png",
+        "sensitive": true,
+        "ts": 9,
+        "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "char_len": 0
+      }
+    },
+    {
+      "line": "DESC text/plain",
+      "clip": null,
+      "desc": null
+    },
+    {
+      "line": "DESC text/plain 0 notanint cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "clip": null,
+      "desc": null
+    },
+    {
+      "line": "CLIPB x",
+      "clip": null,
+      "desc": null
+    },
+    {
+      "line": "CLIPB x image/png 0 sha NaN 1",
+      "clip": null,
+      "desc": null
+    },
+    {
+      "line": "BOGUS verb",
+      "clip": null,
+      "desc": null
+    },
+    {
+      "line": "",
+      "clip": null,
+      "desc": null
+    }
+  ],
+  "_b64": "Python base64.b64decode without validate: non-alphabet ASCII is skipped, padding ends the input, non-ASCII text is an error.",
+  "b64_lenient": [
+    {
+      "input": "aGk=",
+      "ok": true,
+      "hex": "6869"
+    },
+    {
+      "input": "aGk",
+      "ok": false,
+      "error": "Error"
+    },
+    {
+      "input": "aG k=",
+      "ok": true,
+      "hex": "6869"
+    },
+    {
+      "input": "a\nG\tk=",
+      "ok": true,
+      "hex": "6869"
+    },
+    {
+      "input": "aGk=trailing",
+      "ok": true,
+      "hex": "6869"
+    },
+    {
+      "input": "aGk==",
+      "ok": true,
+      "hex": "6869"
+    },
+    {
+      "input": "a===",
+      "ok": false,
+      "error": "Error"
+    },
+    {
+      "input": "a",
+      "ok": false,
+      "error": "Error"
+    },
+    {
+      "input": "ab",
+      "ok": false,
+      "error": "Error"
+    },
+    {
+      "input": "abc",
+      "ok": false,
+      "error": "Error"
+    },
+    {
+      "input": "abcd",
+      "ok": true,
+      "hex": "69b71d"
+    },
+    {
+      "input": "!!!notbase64@@@",
+      "ok": false,
+      "error": "Error"
+    },
+    {
+      "input": "",
+      "ok": true,
+      "hex": ""
+    },
+    {
+      "input": "====",
+      "ok": true,
+      "hex": ""
+    },
+    {
+      "input": "aGk=é",
+      "ok": false,
+      "error": "ValueError"
+    },
+    {
+      "input": "YWJj ZGVm",
+      "ok": true,
+      "hex": "616263646566"
+    },
+    {
+      "input": "YW=Jj",
+      "ok": true,
+      "hex": "616263"
+    }
+  ]
+}

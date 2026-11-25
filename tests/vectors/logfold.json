@@ -1,0 +1,72 @@
+{
+  "_about": "FoldingHandler with a 60 s window. Each record is (monotonic seconds, logger, level, message). expected is what reaches the file, in order.",
+  "format": "%(asctime)s %(levelname)-7s %(name)s: %(message)s",
+  "date_format": "%Y-%m-%d %H:%M:%S",
+  "window_s": 60.0,
+  "records": [
+    {
+      "t": 0,
+      "logger": "copyclip.node.android",
+      "level": "WARNING",
+      "message": "[pixel] connect failed"
+    },
+    {
+      "t": 1,
+      "logger": "copyclip.node.android",
+      "level": "WARNING",
+      "message": "[pixel] connect failed"
+    },
+    {
+      "t": 2,
+      "logger": "copyclip.node.android",
+      "level": "WARNING",
+      "message": "[pixel] connect failed"
+    },
+    {
+      "t": 3,
+      "logger": "copyclip.hub",
+      "level": "INFO",
+      "message": "laptop -> phone: 5 chars"
+    },
+    {
+      "t": 4,
+      "logger": "copyclip.hub",
+      "level": "INFO",
+      "message": "laptop -> phone: 5 chars"
+    },
+    {
+      "t": 70,
+      "logger": "copyclip.hub",
+      "level": "INFO",
+      "message": "laptop -> phone: 5 chars"
+    },
+    {
+      "t": 71,
+      "logger": "copyclip.hub",
+      "level": "INFO",
+      "message": "laptop -> phone: 5 chars"
+    },
+    {
+      "t": 72,
+      "logger": "copyclip.hub",
+      "level": "WARNING",
+      "message": "laptop -> phone: 5 chars"
+    },
+    {
+      "t": 73,
+      "logger": "copyclip.win",
+      "level": "INFO",
+      "message": "x"
+    }
+  ],
+  "expected": [
+    "WARNING copyclip.node.android: [pixel] connect failed",
+    "WARNING copyclip.node.android: (previous message repeated 2 more times)",
+    "INFO copyclip.hub: laptop -> phone: 5 chars",
+    "INFO copyclip.hub: (previous message repeated 1 more times)",
+    "INFO copyclip.hub: laptop -> phone: 5 chars",
+    "INFO copyclip.hub: (previous message repeated 1 more times)",
+    "WARNING copyclip.hub: laptop -> phone: 5 chars",
+    "INFO copyclip.win: x"
+  ]
+}

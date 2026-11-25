@@ -1,0 +1,144 @@
+{
+  "_about": "HMAC-SHA256 framing and challenge vectors. The key is the ASCII text of key_text, used as raw bytes, never hex-decoded.",
+  "key_text": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+  "seal": [
+    {
+      "seq": 1,
+      "payload": "SET hello",
+      "frame": "1 10f202f3873371a6885f8bc1b3d2df2eb16e26a57e0e5c27c9554c3aa555b0a6 SET hello"
+    },
+    {
+      "seq": 7,
+      "payload": "PING",
+      "frame": "7 d8875cc25fe4420bc6d5fe3163754fe23cd0e000b29ee661a327ac21d61085e4 PING"
+    },
+    {
+      "seq": 1,
+      "payload": "",
+      "frame": "1 65d38f0b4e0fa7b72a143ce051021aae2efa46b22b87de2286d6b963a538418f "
+    },
+    {
+      "seq": 3,
+      "payload": "CLIP مرحبا 😀 a  b",
+      "frame": "3 9fe960ab06af386da327981056d24a5342076bbf8fbbede90120c3f0a7c97551 CLIP مرحبا 😀 a  b"
+    },
+    {
+      "seq": 42,
+      "payload": "PUSH phone text/plain 0 aGk=",
+      "frame": "42 4eeaf8b6c867ef73d2d40897a31d611f6059fdf7587ee39654174b4d1d6e1a6c PUSH phone text/plain 0 aGk="
+    },
+    {
+      "seq": 9007199254740991,
+      "payload": "x",
+      "frame": "9007199254740991 60ca61ff5ef8795cf4a648de7e90ac8ae2b02a97b228846eb02715d3d69fa3b6 x"
+    }
+  ],
+  "open": [
+    {
+      "raw": "5 c2523a8342f99aff740f4bbf464b4a84dc09ce09034bb1d96ceb8cacdaf51c42 SET a",
+      "last_seq": 0,
+      "ok": true,
+      "seq": 5,
+      "payload": "SET a",
+      "note": "valid frame"
+    },
+    {
+      "raw": "5 c2523a8342f99aff740f4bbf464b4a84dc09ce09034bb1d96ceb8cacdaf51c42 SET a",
+      "last_seq": 4,
+      "ok": true,
+      "seq": 5,
+      "payload": "SET a",
+      "note": "seq one above last"
+    },
+    {
+      "raw": "5 c2523a8342f99aff740f4bbf464b4a84dc09ce09034bb1d96ceb8cacdaf51c42 SET a",
+      "last_seq": 5,
+      "ok": false,
+      "note": "replay of the same seq"
+    },
+    {
+      "raw": "5 c2523a8342f99aff740f4bbf464b4a84dc09ce09034bb1d96ceb8cacdaf51c42 SET a",
+      "last_seq": 9,
+      "ok": false,
+      "note": "reordered, older seq"
+    },
+    {
+      "raw": "5 c2523a8342f99aff740f4bbf464b4a84dc09ce09034bb1d96ceb8cacdaf51c42 SET b",
+      "last_seq": 0,
+      "ok": false,
+      "note": "tampered payload"
+    },
+    {
+      "raw": "5 b949ebbdf976bdd661ecb700cf5e13eeafe4922055149f002c54aa38a79b28de SET a",
+      "last_seq": 0,
+      "ok": false,
+      "note": "sealed with another key"
+    },
+    {
+      "raw": "2 5a804688062d3af5b4d0151bf55328576387929f064ae9436a4e480efb03c87d ",
+      "last_seq": 0,
+      "ok": true,
+      "seq": 2,
+      "payload": "",
+      "note": "empty payload"
+    },
+    {
+      "raw": "2 5a804688062d3af5b4d0151bf55328576387929f064ae9436a4e480efb03c87d",
+      "last_seq": 0,
+      "ok": true,
+      "seq": 2,
+      "payload": "",
+      "note": "two fields, payload missing entirely"
+    },
+    {
+      "raw": "",
+      "last_seq": 0,
+      "ok": false,
+      "note": "malformed"
+    },
+    {
+      "raw": "justone",
+      "last_seq": 0,
+      "ok": false,
+      "note": "malformed"
+    },
+    {
+      "raw": "abc def ghi",
+      "last_seq": 0,
+      "ok": false,
+      "note": "malformed"
+    },
+    {
+      "raw": "-",
+      "last_seq": 0,
+      "ok": false,
+      "note": "malformed"
+    },
+    {
+      "raw": "x 0000000000000000000000000000000000000000000000000000000000000000 p",
+      "last_seq": 0,
+      "ok": false,
+      "note": "malformed"
+    },
+    {
+      "raw": "5 C2523A8342F99AFF740F4BBF464B4A84DC09CE09034BB1D96CEB8CACDAF51C42 SET A",
+      "last_seq": 0,
+      "ok": false,
+      "note": "uppercase hex MAC is rejected"
+    }
+  ],
+  "challenge": [
+    {
+      "nonce": "00112233445566778899aabbccddeeff",
+      "response": "665abd24d5bf1ee18ce06a2a149ddfc67c8e5965351999ec0d9f4a2cf95192f8"
+    },
+    {
+      "nonce": "nonce with spaces",
+      "response": "0967a19e01ed82e7cc638f145df5da5a91dda126f909539be0b6a724f7a5c597"
+    },
+    {
+      "nonce": "",
+      "response": "a4ad8e340e32bf1d916005cb1dc92795148897965e36ae56c0adc357474b5372"
+    }
+  ]
+}

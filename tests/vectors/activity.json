@@ -1,0 +1,138 @@
+{
+  "_about": "core.activity.overall_status(targets, override).",
+  "preview_chars": 140,
+  "keep_text_chars": 20000,
+  "overall_status": [
+    {
+      "statuses": [],
+      "override": null,
+      "expected": "skipped"
+    },
+    {
+      "statuses": [
+        "delivered"
+      ],
+      "override": null,
+      "expected": "delivered"
+    },
+    {
+      "statuses": [
+        "deferred"
+      ],
+      "override": null,
+      "expected": "delivered"
+    },
+    {
+      "statuses": [
+        "mirrored"
+      ],
+      "override": null,
+      "expected": "delivered"
+    },
+    {
+      "statuses": [
+        "delivered",
+        "rejected"
+      ],
+      "override": null,
+      "expected": "partial"
+    },
+    {
+      "statuses": [
+        "mirrored",
+        "queued"
+      ],
+      "override": null,
+      "expected": "delivered"
+    },
+    {
+      "statuses": [
+        "paused"
+      ],
+      "override": null,
+      "expected": "paused"
+    },
+    {
+      "statuses": [
+        "superseded"
+      ],
+      "override": null,
+      "expected": "paused"
+    },
+    {
+      "statuses": [
+        "paused",
+        "superseded"
+      ],
+      "override": null,
+      "expected": "paused"
+    },
+    {
+      "statuses": [
+        "queued"
+      ],
+      "override": null,
+      "expected": "queued"
+    },
+    {
+      "statuses": [
+        "queued",
+        "paused"
+      ],
+      "override": null,
+      "expected": "queued"
+    },
+    {
+      "statuses": [
+        "rejected"
+      ],
+      "override": null,
+      "expected": "skipped"
+    },
+    {
+      "statuses": [
+        "rejected",
+        "queued"
+      ],
+      "override": null,
+      "expected": "queued"
+    },
+    {
+      "statuses": [
+        "failed"
+      ],
+      "override": null,
+      "expected": "partial"
+    },
+    {
+      "statuses": [
+        "failed",
+        "paused"
+      ],
+      "override": null,
+      "expected": "partial"
+    },
+    {
+      "statuses": [
+        "unavailable"
+      ],
+      "override": null,
+      "expected": "partial"
+    },
+    {
+      "statuses": [
+        "delivered",
+        "failed"
+      ],
+      "override": null,
+      "expected": "delivered"
+    },
+    {
+      "statuses": [
+        "delivered"
+      ],
+      "override": "paused",
+      "expected": "paused"
+    }
+  ]
+}
