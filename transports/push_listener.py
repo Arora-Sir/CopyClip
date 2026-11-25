@@ -6,15 +6,15 @@ case: a device Android will not grant background clipboard access to (no shell U
 available: see docs/bugs/SPIKE-PIXEL-ACCESSIBILITY.md) can still push a clip in response to a
 user action, because being the foreground app when the user taps "Send Clip" is a real,
 unprivileged read exemption Android already grants, confirmed live against this project's
-own ClipboardService logs. Same HMAC mutual handshake as tcp_transport.py, just played from
-the opposite role: framing.py's primitives are direction-agnostic on purpose.
+own ClipboardService logs. Same HMAC mutual handshake as tcp_transport.py, with the hub in
+the server role: the server sends HELLO, the dialer sends CHALLENGE (BUG-026).
 
 Wire, one connection per push:
     hub  -> HELLO <nonce>
     dev  -> AUTH <resp>            (proves the device holds the key)
     hub  -> AUTH-OK | AUTH-FAIL
-    hub  -> CHALLENGE <nonce>
-    dev  -> RESPONSE <resp>        (proves the hub holds the key too)
+    dev  -> CHALLENGE <nonce>
+    hub  -> RESPONSE <resp>        (proves the hub holds the key, so a rogue listener on this port gets no clip)
     dev  -> <seq> <mac> PUSH <node> <mime> <sens> <b64>   (one HMAC-framed line, see framing.py)
     hub  -> PUSH-OK | PUSH-FAIL <reason>
 """
@@ -34,7 +34,7 @@ from core.models import ClipPayload
 if TYPE_CHECKING:   # annotation only: a transport must not depend on the routing hub
     from core.hub import Hub
 
-from .framing import AuthError, challenge_response, new_nonce, open_frame, verify_challenge
+from .framing import AuthError, challenge_response, new_nonce, open_frame
 
 log = logging.getLogger("copyclip.push")
 
@@ -42,6 +42,8 @@ log = logging.getLogger("copyclip.push")
 # whole base64 text clip, so it gets room for the 800k-character default plus overhead.
 MAX_HANDSHAKE_LINE = 256
 MAX_FRAME_LINE = 8 * 1024 * 1024
+HANDSHAKE_TIMEOUT_S = 10.0
+TRANSFER_TIMEOUT_S = 60.0
 
 # Node names a remote peer may never claim: a clip "from" the laptop would be written back
 # to every device as if the user had copied it on this PC.
@@ -94,9 +96,10 @@ class PushListener:
                              name="copyclip-push-client").start()
 
     def _serve(self, conn: socket.socket, addr) -> None:
-        # One push per connection, so a hung or hostile peer costs one thread and a timeout,
-        # never a wedged shared listener. 60s timeout allows multi-megabyte image streams to finish cleanly.
-        conn.settimeout(60.0)
+        # NOTE: One push per connection, so a hung or hostile peer costs one thread and a timeout, never a wedged shared listener.
+        # NOTE: Handshake lines arrive in milliseconds, so a 10 s limit stops a dialer on the old handshake (BUG-026) from holding a thread for a minute.
+        # NOTE: The limit rises to 60 s once the peer is authenticated, so multi-megabyte image streams can finish.
+        conn.settimeout(HANDSHAKE_TIMEOUT_S)
         f = None
         try:
             f = conn.makefile("rwb", buffering=0)
@@ -111,14 +114,14 @@ class PushListener:
                 return
             f.write(b"AUTH-OK\n")
 
-            my_nonce = new_nonce()
-            f.write(f"CHALLENGE {my_nonce}\n".encode())
-            resp_line = _read_line(f, MAX_HANDSHAKE_LINE)
-            if resp_line is None or not resp_line.startswith("RESPONSE ") or not verify_challenge(
-                    self.key, my_nonce, resp_line.split(" ", 1)[1]):
-                log.warning("push from %s: failed our challenge; wrong key or impostor",
-                            addr[0])
+            # The dialer challenges us, so it can refuse to send a clip to a listener that does not hold the key (BUG-026).
+            chall_line = _read_line(f, MAX_HANDSHAKE_LINE)
+            if chall_line is None or not chall_line.startswith("CHALLENGE "):
+                log.warning("push from %s: no CHALLENGE after AUTH-OK, dropping", addr[0])
                 return
+            their_nonce = chall_line.split(" ", 1)[1]
+            f.write(f"RESPONSE {challenge_response(self.key, their_nonce)}\n".encode())
+            conn.settimeout(TRANSFER_TIMEOUT_S)
 
             frame = _read_line(f, MAX_FRAME_LINE)
             if not frame:

@@ -32,7 +32,7 @@ from typing import Callable
 
 from core.models import ClipDescriptor, ClipPayload, WriteResult
 from transports import TransportError
-from transports.framing import challenge_response, seal
+from transports.framing import challenge_response, new_nonce, seal, verify_challenge
 
 from .base import ClipboardNode
 
@@ -594,7 +594,8 @@ class AndroidNode(ClipboardNode):
             sock.settimeout(3.0)
             sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             sock.connect((target_ip, self._stream_port))
-            sock.settimeout(60.0)
+            # Short timeout for the handshake lines, so a device helper on the old handshake fails over to ADB in seconds, not a minute.
+            sock.settimeout(10.0)
 
             f = sock.makefile("rwb", buffering=0)
             hello = f.readline().decode("utf-8", "replace").strip()
@@ -609,13 +610,16 @@ class AndroidNode(ClipboardNode):
             if auth_ok != "AUTH-OK":
                 return None
 
-            chall = f.readline().decode("utf-8", "replace").strip()
-            if not chall.startswith("CHALLENGE "):
+            # Challenge the device before any image byte leaves this PC, so a rogue listener on the stream port gets nothing (BUG-026).
+            my_nonce = new_nonce()
+            f.write(f"CHALLENGE {my_nonce}\n".encode("utf-8"))
+            resp = f.readline().decode("utf-8", "replace").strip()
+            if not resp.startswith("RESPONSE ") or not verify_challenge(
+                    self.key_bytes, my_nonce, resp.split(" ", 1)[1]):
+                log.warning("[%s] direct stream peer failed our challenge; wrong key or impostor, using ADB",
+                            self.name)
                 return None
-            my_nonce = chall.split(" ", 1)[1]
-
-            resp = challenge_response(self.key_bytes, my_nonce)
-            f.write(f"RESPONSE {resp}\n".encode("utf-8"))
+            sock.settimeout(60.0)
 
             cmd = f"STREAM {self.name} {payload.mime} {1 if payload.sensitive else 0} {payload.sha256} {len(payload.data)}"
             frame = seal(self.key_bytes, 1, cmd)

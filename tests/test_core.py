@@ -1161,7 +1161,7 @@ def test_push_listener_stream():
     import socket
     import hashlib
     from transports.push_listener import PushListener
-    from transports.framing import challenge_response, seal
+    from transports.framing import challenge_response, new_nonce, seal, verify_challenge
 
     key = b"0123456789abcdef0123456789abcdef"
     received: list[ClipPayload] = []
@@ -1194,11 +1194,11 @@ def test_push_listener_stream():
         auth_ok = f.readline().decode().strip()
         check("stream listener returns AUTH-OK", auth_ok == "AUTH-OK")
 
-        chall = f.readline().decode().strip()
-        check("stream listener sends CHALLENGE", chall.startswith("CHALLENGE "))
-        my_nonce = chall.split(" ", 1)[1]
-        resp = challenge_response(key, my_nonce)
-        f.write(f"RESPONSE {resp}\n".encode())
+        my_nonce = new_nonce()
+        f.write(f"CHALLENGE {my_nonce}\n".encode())
+        resp = f.readline().decode().strip()
+        check("stream listener answers the dialer's CHALLENGE (BUG-026)",
+              resp.startswith("RESPONSE ") and verify_challenge(key, my_nonce, resp.split(" ", 1)[1]))
 
         dummy_data = b"STREAM_TEST_IMAGE_BYTES_12345" * 1024
         sha = hashlib.sha256(dummy_data).hexdigest()

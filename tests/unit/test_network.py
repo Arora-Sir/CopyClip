@@ -35,21 +35,25 @@ class FakeHub:
 
 
 class Client:
-    """Speaks the push protocol far enough to reach the frame stage."""
+    """Speaks the push protocol far enough to reach the frame stage, as the device dialer does."""
 
-    def __init__(self, port, key=KEY, answer_challenge=True):
+    def __init__(self, port, key=KEY, send_challenge=True):
         self.sock = socket.create_connection(("127.0.0.1", port), timeout=5)
         self.f = self.sock.makefile("rwb", buffering=0)
+        self.hub_proved_key = None
         hello = self.f.readline().decode().strip()
         assert hello.startswith("HELLO "), hello
         nonce = hello.split(" ", 1)[1]
         self.f.write(f"AUTH {framing.challenge_response(key, nonce)}\n".encode())
         self.auth_reply = self.f.readline().decode().strip()
-        if self.auth_reply != "AUTH-OK":
+        if self.auth_reply != "AUTH-OK" or not send_challenge:
             return
-        challenge = self.f.readline().decode().strip().split(" ", 1)[1]
-        resp = framing.challenge_response(key, challenge) if answer_challenge else "0" * 64
-        self.f.write(f"RESPONSE {resp}\n".encode())
+        # The dialer challenges the hub (BUG-026), and the hub must answer with the shared key.
+        my_nonce = framing.new_nonce()
+        self.f.write(f"CHALLENGE {my_nonce}\n".encode())
+        resp = self.f.readline().decode().strip()
+        self.hub_proved_key = resp.startswith("RESPONSE ") and framing.verify_challenge(
+            key, my_nonce, resp.split(" ", 1)[1])
 
     def send_frame(self, payload, key=KEY, seq=1):
         self.f.write((framing.seal(key, seq, payload) + "\n").encode())
@@ -81,14 +85,28 @@ class PushListenerTests(unittest.TestCase):
         c.close()
         self.assertEqual((self.hub.clips[0].text, self.hub.clips[0].origin), ("hello", "pixel"))
 
+    def test_hub_proves_the_key_to_the_dialer(self):
+        c = Client(self.port)
+        self.assertTrue(c.hub_proved_key)
+        c.close()
+
+    def test_hub_never_sends_its_own_challenge(self):
+        # Old handshake (before BUG-026): the hub sent CHALLENGE right after AUTH-OK. Now it waits for the dialer's.
+        c = Client(self.port, send_challenge=False)
+        c.sock.settimeout(0.5)
+        with self.assertRaises(socket.timeout):
+            c.f.readline()
+        c.close()
+
     def test_wrong_key_is_rejected(self):
         c = Client(self.port, key=b"z" * 32)
         self.assertEqual(c.auth_reply, "AUTH-FAIL")
         c.close()
         self.assertEqual(self.hub.clips, [])
 
-    def test_failed_challenge_delivers_nothing(self):
-        c = Client(self.port, answer_challenge=False)
+    def test_dialer_without_challenge_delivers_nothing(self):
+        # A frame where the CHALLENGE line belongs is a protocol violation, so the hub drops the connection.
+        c = Client(self.port, send_challenge=False)
         c.send_frame("PUSH pixel text/plain 0 aGk=")
         self.assertEqual(c.read_reply(), "")  # connection dropped, no PUSH-OK
         c.close()

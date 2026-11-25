@@ -2203,6 +2203,14 @@ public final class ClipBridge {
         return bytesToHex(hmacBytes);
     }
 
+    // Handshake line limit for both TCP roles, see BUG-026.
+    private static final int HANDSHAKE_TIMEOUT_MS = 10000;
+
+    // Constant-time comparison for handshake replies and frame MACs, so response timing leaks nothing about the key.
+    private static boolean constantTimeEquals(String a, String b) {
+        return MessageDigest.isEqual(a.getBytes(StandardCharsets.UTF_8), b.getBytes(StandardCharsets.UTF_8));
+    }
+
     private static String sealFrame(byte[] key, int seq, String payload) throws Exception {
         String msg = seq + ":" + payload;
         String mac = hmacSha256(key, msg.getBytes(StandardCharsets.UTF_8));
@@ -2224,7 +2232,8 @@ public final class ClipBridge {
             socket.setTcpNoDelay(true);
             socket.setSendBufferSize(524288);
             socket.connect(new InetSocketAddress(host, port), 4000);
-            socket.setSoTimeout(60000);
+            // Handshake lines arrive in milliseconds. A short limit makes a hub on the old handshake fail over to ADB quickly.
+            socket.setSoTimeout(HANDSHAKE_TIMEOUT_MS);
 
             BufferedReader reader = new BufferedReader(new InputStreamReader(
                     socket.getInputStream(), StandardCharsets.UTF_8));
@@ -2245,15 +2254,16 @@ public final class ClipBridge {
                 return false;
             }
 
-            String challLine = reader.readLine();
-            if (challLine == null || !challLine.startsWith("CHALLENGE ")) {
+            // Challenge the hub before any image byte leaves the device, so a rogue listener at the hub address gets nothing (BUG-026).
+            String myNonce = newNonce();
+            out.write(("CHALLENGE " + myNonce + "\n").getBytes(StandardCharsets.UTF_8));
+            out.flush();
+            String respLine = reader.readLine();
+            String expectedResp = "RESPONSE " + hmacSha256(key, myNonce.getBytes(StandardCharsets.UTF_8));
+            if (respLine == null || !constantTimeEquals(respLine.trim(), expectedResp)) {
                 return false;
             }
-            String myNonce = challLine.substring(10).trim();
-
-            String challResp = hmacSha256(key, myNonce.getBytes(StandardCharsets.UTF_8));
-            out.write(("RESPONSE " + challResp + "\n").getBytes(StandardCharsets.UTF_8));
-            out.flush();
+            socket.setSoTimeout(60000);
 
             String payloadLine = "STREAM " + nodeName + " " + mime + " "
                     + (sensitive ? "1" : "0") + " " + (isCamera ? "1" : "0") + " "
@@ -2340,7 +2350,8 @@ public final class ClipBridge {
 
     private static void handleInboundStreamConnection(Socket sock) {
         try {
-            sock.setSoTimeout(60000);
+            // Short limit for the handshake lines, raised to 60 s once the PC has proven the key.
+            sock.setSoTimeout(HANDSHAKE_TIMEOUT_MS);
             sock.setTcpNoDelay(true);
             sock.setReceiveBufferSize(524288);
             InputStream in = sock.getInputStream();
@@ -2357,25 +2368,23 @@ public final class ClipBridge {
                 return;
             }
             String expectedAuth = "AUTH " + hmacSha256(key, nonce.getBytes(StandardCharsets.UTF_8));
-            if (!authLine.trim().equals(expectedAuth)) {
+            if (!constantTimeEquals(authLine.trim(), expectedAuth)) {
                 out.write("AUTH-FAIL\n".getBytes(StandardCharsets.UTF_8));
                 return;
             }
             out.write("AUTH-OK\n".getBytes(StandardCharsets.UTF_8));
             out.flush();
 
-            String myNonce = newNonce();
-            out.write(("CHALLENGE " + myNonce + "\n").getBytes(StandardCharsets.UTF_8));
+            // The PC dialer challenges this server, so it can refuse to stream to a listener that does not hold the key (BUG-026).
+            String challLine = readAsciiLine(in);
+            if (challLine == null || !challLine.startsWith("CHALLENGE ")) {
+                return;
+            }
+            String theirNonce = challLine.substring(10).trim();
+            out.write(("RESPONSE " + hmacSha256(key, theirNonce.getBytes(StandardCharsets.UTF_8)) + "\n")
+                    .getBytes(StandardCharsets.UTF_8));
             out.flush();
-
-            String respLine = readAsciiLine(in);
-            if (respLine == null || !respLine.startsWith("RESPONSE ")) {
-                return;
-            }
-            String expectedResp = "RESPONSE " + hmacSha256(key, myNonce.getBytes(StandardCharsets.UTF_8));
-            if (!respLine.trim().equals(expectedResp)) {
-                return;
-            }
+            sock.setSoTimeout(60000);
 
             String frame = readAsciiLine(in);
             if (frame == null) {
@@ -2389,7 +2398,7 @@ public final class ClipBridge {
             String mac = frameParts[1];
             String payloadLine = frameParts[2];
             String expectedMac = hmacSha256(key, (seq + ":" + payloadLine).getBytes(StandardCharsets.UTF_8));
-            if (!mac.equalsIgnoreCase(expectedMac)) {
+            if (!constantTimeEquals(mac.toLowerCase(Locale.ROOT), expectedMac)) {
                 out.write("STREAM-FAIL auth\n".getBytes(StandardCharsets.UTF_8));
                 return;
             }

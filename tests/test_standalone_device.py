@@ -119,9 +119,11 @@ def push_via_hub(device_name: str, port: int, key: bytes, text: str) -> tuple[bo
         f.write(f"AUTH {challenge_response(key, nonce)}\n".encode())
         if f.readline().decode().strip() != "AUTH-OK":
             return False, "hub rejected our key"
-        challenge = f.readline().decode().strip()
-        their_nonce = challenge.removeprefix("CHALLENGE ")
-        f.write(f"RESPONSE {challenge_response(key, their_nonce)}\n".encode())
+        my_nonce = new_nonce()
+        f.write(f"CHALLENGE {my_nonce}\n".encode())
+        resp = f.readline().decode().strip()
+        if not resp.startswith("RESPONSE ") or not verify_challenge(key, my_nonce, resp.split(" ", 1)[1]):
+            return False, "hub failed our challenge (BUG-026)"
         b64 = base64.b64encode(text.encode()).decode()
         frame = seal(key, 1, f"PUSH {device_name} text/plain 0 {b64}")
         f.write((frame + "\n").encode())

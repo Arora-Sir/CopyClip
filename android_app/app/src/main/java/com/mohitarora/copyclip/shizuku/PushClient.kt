@@ -16,6 +16,8 @@ import java.util.Base64
  * ClipboardService log evidence during the pixel accessibility spike. Same Framing.kt
  * primitives BridgeServer.kt already uses for the bridge's own handshake, played from the
  * opposite role.
+ *
+ * NOTE: The dialer sends CHALLENGE and verifies the hub's RESPONSE before the clip is sent, the same direction as the TCP tier (BUG-026).
  */
 object PushClient {
 
@@ -57,13 +59,14 @@ object PushClient {
                 val authReply = input.readLine() ?: return Result.Failed("connection closed after AUTH")
                 if (authReply != "AUTH-OK") return Result.Failed("hub rejected our key")
 
-                val challengeLine = input.readLine()
-                    ?: return Result.Failed("connection closed before CHALLENGE")
-                if (!challengeLine.startsWith("CHALLENGE ")) {
-                    return Result.Failed("bad challenge: $challengeLine")
+                // Challenge the hub before the clip leaves the device, so a rogue listener at the hub address gets nothing (BUG-026).
+                val myNonce = Framing.newNonce()
+                writeLine("CHALLENGE $myNonce")
+                val response = input.readLine() ?: return Result.Failed("connection closed before RESPONSE")
+                if (!response.startsWith("RESPONSE ") ||
+                    !Framing.verifyChallenge(hmacKey, myNonce, response.removePrefix("RESPONSE "))) {
+                    return Result.Failed("hub failed our challenge (wrong key or impostor)")
                 }
-                val theirNonce = challengeLine.removePrefix("CHALLENGE ")
-                writeLine("RESPONSE ${Framing.challengeResponse(hmacKey, theirNonce)}")
 
                 val b64 = Base64.getEncoder().encodeToString(data)
                 val sensFlag = if (sensitive) "1" else "0"
