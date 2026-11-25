@@ -10,7 +10,7 @@ Status as of 2026-11-19: the GitHub repository is **public** (published 2026-11-
 | History | The history was rewritten in place with `git filter-repo` (not an orphan snapshot), so the commit history is kept. Personal email addresses, local paths and private IP addresses were replaced, and every commit uses the GitHub noreply author |
 | Old objects | The old, now unreferenced commits were still reachable by their exact hash. A GitHub Support request asks for garbage collection and removal of cached views. No fork or pull request ever existed, so nothing else holds them |
 | Identifiers | The Android package and the on-device helper class both use `com.mohitarora.copyclip` (the helper was renamed from the former `me.mohit.copyclip` on 2026-11-18, so the dex and the daemon must come from the same version) |
-| Private files | `CLAUDE.md`, `.claude/` settings, `config.json`, keys, logs and runtime state are git-ignored. `.claude/skills/copyclip-feature` stays tracked on purpose |
+| Private files | `CLAUDE.local.md`, `.claude/` settings, `config.json`, keys, logs and runtime state are git-ignored. `CLAUDE.md` and `.claude/skills/copyclip-feature` stay tracked on purpose |
 | Contact | `contact@mohitarora.me`, listed in `SECURITY.md` and the README |
 | GitHub settings | Email privacy and push blocking for private emails are on |
 

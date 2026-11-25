@@ -11,10 +11,13 @@ python tools/run_tests.py
 | Tier | Where | Touches | How to run |
 |------|-------|---------|------------|
 | unit | `tests/unit/` and `tests/test_android_node.py` | Nothing outside the process (loopback sockets only) | `python tools/run_tests.py` |
+| black-box | `tests/blackbox/` | A second daemon with its own mutex, free ports, temp state, an in-memory clipboard and two fake TCP devices | `python tools/run_tests.py --blackbox "python windows_app/tray.py"`, or any other build that accepts `--headless --no-clipboard --instance --config --logs-dir` |
 | system | `test_core.py`, `test_imaging.py`, `test_sensitive_sync.py` | The real Windows clipboard, WIC, the single-instance mutex | `COPYCLIP_SYSTEM_TESTS=1 python tools/run_tests.py --system` with the tray app closed |
-| device | `test_e2e.py`, `test_three_device.py`, `test_autonomous_mesh.py` and the other hardware scripts | Real phones and tablets | `COPYCLIP_DEVICE_TESTS=1 python tools/run_tests.py --device tests/test_e2e.py` |
+| device | `test_e2e.py`, `test_three_device.py`, `test_autonomous_mesh.py` and the other hardware scripts | Real phones and tablets | `COPYCLIP_DEVICE_TESTS=1 python tools/run_tests.py --device tests/test_e2e.py`. `COPYCLIP_DAEMON_CMD` swaps in another daemon build for `test_e2e.py` and `test_three_device.py` |
 
-The system tier overwrites your clipboard, and a running CopyClip would sync those clips to your devices. The runner refuses to start it while the daemon is up.
+The system tier overwrites your clipboard, and a running CopyClip would sync those clips to your devices. The runner refuses to start it while the daemon is up. The black-box tier is safe beside a running CopyClip, because it never touches the Windows clipboard or a real device.
+
+`tests/vectors/` holds language-neutral JSON tables generated from the Python code by `python tools/gen_vectors.py`. `tests/unit/test_vectors.py` fails when one is stale, and the Rust port replays the same files.
 
 ## Known flakiness
 

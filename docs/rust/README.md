@@ -1,0 +1,36 @@
+# CopyClip in Rust: the spec pack
+
+Status on 2026-11-25: the plan is approved, the BUG-026 handshake fix is live on main, the shared test vectors and the black-box tier are in place, and the Rust workspace has started on branch `feat/rust-hub`. Python stays in production until every parity row passes.
+
+## Reading order
+
+1. [PROTOCOL.md](PROTOCOL.md) for every byte on the wire.
+2. [QUIRKS.md](QUIRKS.md) for every workaround a port must keep, and the ones that go away.
+3. [RUNTIME.md](RUNTIME.md) for processes, start-up, config, files and threads.
+4. [CONTROL-API.md](CONTROL-API.md) for the HTTP API the window uses.
+5. [PARITY-TESTS.md](PARITY-TESTS.md) for how Rust is judged against Python.
+6. [BASELINE.md](BASELINE.md) for the numbers Rust must meet.
+7. [CUTOVER.md](CUTOVER.md) for the switch and the rollback.
+
+## Decisions
+
+| Decision | Record |
+| --- | --- |
+| Parallel rewrite with Python as the oracle, behaviour fixes in Python first | [ADR 0001](../adr/0001-parallel-rewrite-python-oracle.md) |
+| Dependencies allowed for Rust, with criteria | [ADR 0002](../adr/0002-dependency-rule.md) |
+| ClipBridge stays Java, the wire is frozen | [ADR 0003](../adr/0003-java-helper-and-frozen-wire.md) |
+| A window failure never stops sync | [ADR 0004](../adr/0004-ui-failure-never-stops-sync.md) |
+| Tauri 2 window hosting the existing HTML UI | [ADR 0005](../adr/0005-tauri-shell-for-the-html-ui.md) |
+| std threads for the hub | [ADR 0006](../adr/0006-std-threads-for-the-hub.md) |
+| Tag, keep a rollback window, then remove Python | [ADR 0007](../adr/0007-python-removal.md) |
+| Per-user installer, signed updater, data folder | [ADR 0008](../adr/0008-distribution.md) |
+
+## Open decisions
+
+- Code signing for the installer (SmartScreen). Costs money, the owner decides.
+- Soak length and rollback window length.
+- Minimum supported Rust version. The branch pins the toolchain it builds with.
+
+## Go or no-go
+
+Spikes B1 (clipboard), B2 (Tauri shell) and B3 (PNG) pass, the baseline is measured, and the owner says yes. The plan of record is kept outside the repo by the maintainer. This folder holds everything a contributor needs.

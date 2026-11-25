@@ -208,9 +208,10 @@ being falsely marked "delivered" and later either lost or delivered stale.
 
 One line per frame, `\n`-terminated, base64 for any payload. Defined authoritatively in
 `ClipBridge.java`'s own top-of-file doc comment; handled on the Python side in
-`AndroidNode._handle()`.
+`AndroidNode._handle()`. The complete byte-level contract, including every reply and timeout, is [docs/rust/PROTOCOL.md](docs/rust/PROTOCOL.md).
 
 | Direction | Verb | Meaning |
+| :--- | :--- | :--- |
 | laptop → device | `SET <base64>` | Apply this content to the device's clipboard. |
 | laptop → device | `SETS <base64>` | Apply this sensitive content to the device's clipboard; arms the on-device auto-wipe timer. |
 | laptop → device | `CONF <base64>` | Push JSON runtime configuration to the on-device helper (`allow_sensitive`, `sensitive_wipe_s`). |
@@ -225,7 +226,6 @@ One line per frame, `\n`-terminated, base64 for any payload. Defined authoritati
 | device → laptop | `DESC <mime> <sens> <ts> <sha> <len>` | Metadata-only announcement. |
 | device → laptop | `STAMP <ts>` | "Something changed" with no content - used in standby mode, and by the own-write-echo suppression. |
 | device → laptop | `DEFER <verb> <reason>` | The command was accepted but can't apply right now (device locked) - will replay itself. |
-
 | device → laptop | `LOCK <0\|1>` | Lock-state change. |
 | device → laptop | `SKIP <mime> <why>` | Something was deliberately not read/sent. |
 | device → laptop | `PONG` | Answers `PING`. |
@@ -720,18 +720,17 @@ reason: changing one is a real tradeoff, not a free lunch.
 | `POLL_MS_LOCKED` | 1,500 (hardcoded in `android/ClipBridge.java`) | Polling period while keyguard is active (§6.6d, `docs/bugs/BUG-012`) | 83% reduction in wakeups and Binder IPC while device is locked; resets immediately to 250ms on unlock |
 | `grace_s` (per domain) | 8.0 | How long a Continuity confirmation probe is given before counting as a miss (§6.5) | Above Samsung's measured ~2.5s relay by a wide margin |
 | `fail_threshold` (per domain) | 3 | Consecutive missed confirmations before a domain is marked degraded (§6.5) | Lower = faster fallback to direct writes, more sensitive to one-off blips |
-| `allow_images` | `true` | Whether image clips sync at all (§6.6a) | Defaults on: real-use confirmation of docs/bugs/SPIKE-IMAGE-CLIPBOARD.md's open Q5/Q7 is complete |
-| `max_image_bytes` | 25,165,824 (24 MiB) | Oversize images are **skipped and logged**, never truncated: enforced independently on the laptop (`core/policy.py`) and on each device (`ClipBridge.java`'s own `MAX_IMAGE_BYTES`) | Higher = larger screenshots sync, more memory pressure per transfer on both ends |
+| `allow_images` | `false` | Whether image clips sync at all (§6.6a) | Off by default in `core/config.py`. Turn it on in the window or in config.json once image sync is wanted |
+| `max_image_bytes` | 62,914,560 (60 MiB) | Oversize images are **skipped and logged**, never truncated: enforced independently on the laptop (`core/policy.py`) and on each device (`ClipBridge.java`'s own `MAX_IMAGE_BYTES`) | Higher = larger screenshots sync, more memory pressure per transfer on both ends |
 | `image_chunk_bytes` | 49,152 (48 KiB) | Raw bytes per chunk in the `SETB`/`SETC` framing (§6.7a) | Smaller = more `ACK setc` round trips, faster stall detection on a shaky link; larger = fewer round trips, coarser stall detection |
 | `screenshot_backup_dir` | `""` (off) | Local folder every image clip also gets saved into as a plain file (§8, "Two entries in Windows Clipboard History") | Empty disables it entirely; a stopgap for a Windows bug, meant to be removed once Microsoft fixes it |
 | `screenshot_backup_include_devices` | `true` | Whether `screenshot_backup_dir` also covers images synced in *from* the phone/tablet, not just laptop-native ones | `false` limits the backup to laptop screenshots only |
 | `screenshot_exclude_from_history` | `true` | Whether a device-synced image is written with `CanIncludeInClipboardHistory=0`, excluding it from Windows Clipboard History/Win+V (§8, "Two entries in Windows Clipboard History") | `false` lets synced screenshots appear in Win+V again, at the cost of the eviction-of-other-entries issue that motivated this flag in the first place (`docs/bugs/BUG-005`) |
-
 | `allow_sensitive` | `false` | Whether clips tagged sensitive (Android `EXTRA_IS_SENSITIVE`) are allowed to sync (§9.1) | Defaults `false` for defense-in-depth; when `true`, sensitive clips sync with RAM-only outbox, Win+V exclusion, and clean auto-wipe |
 | `sensitive_wipe_s` | `10.0` | How long in seconds before a synced sensitive clip is wiped from the clipboard (§9.1) | Lower = smaller window of credential exposure on the clipboard; higher = more time to paste into a 2FA prompt |
 | `allow_recopy` | `true` | Whether re-copying the same text, link, or item after 0.3s refreshes it across the mesh (§6.7e) | When `true`, intentional duplicate copies bypass the 90s dedup window and refresh to top |
 | `direct_password_sync` | `false` | Whether sensitive clips bypass auto-wipe and history exclusion (§6.7e) | When `true`, passwords persist in clipboard history and intentional duplicate copies refresh immediately |
-| `camera_backup` | `false` | Whether photos captured in `/sdcard/DCIM/Camera` auto-sync to laptop (§6.7b) | Syncs camera media directly to the designated backup folder without affecting the active clipboard |
+| `camera_backup` | `true` | Whether photos captured in `/sdcard/DCIM/Camera` auto-sync to laptop (§6.7b) | Syncs camera media directly to the designated backup folder without affecting the active clipboard |
 | `camera_backup_dir` | `""` | Local destination directory for synced camera photos (§6.7b) | Defaults to `Temporary Screenshots\Camera` when left empty |
 | `camera_device_subfolders` | `false` | Whether camera photos are stored in device-named subdirectories (§6.7b) | When `true`, segregates photos by source device (such as `Camera/S24_Ultra/`) to eliminate name collisions |
 | `direct_tcp_stream` | `true` (dynamic) | Bidirectional direct TCP streaming over Tailscale for large clips and camera photos (§6.7f) | Dramatically accelerates high-volume transfers by bypassing ADB character pipe serialization |
@@ -1343,3 +1342,5 @@ The memory of the app window has not been measured. A cold open measured about 1
   measured evidence, root cause, fix, and rollback instructions for each.
 - [docs/PRIOR_ART.md](docs/PRIOR_ART.md): what was adopted or rejected
   from prior art (scrcpy, ClipCascade, and others) and why.
+- [docs/rust/](docs/rust/README.md): the contract for the Rust port (protocol, quirks, runtime, control API, parity tests, baseline, cutover).
+- [docs/adr/](docs/adr/): the decisions behind the Rust port.

@@ -5,8 +5,8 @@ config.json
 config.local.json
 # Personal terms for tools/privacy_scan.py (your name, email, serials).
 .privacy-terms
-# AI-assistant configuration that points at a private skills library on this machine.
-CLAUDE.md
+# Personal AI-assistant notes for this machine. CLAUDE.md itself is tracked and public.
+CLAUDE.local.md
 .claude/settings.local.json
 # Anything you want to keep beside the project but never publish.
 docs/private/
