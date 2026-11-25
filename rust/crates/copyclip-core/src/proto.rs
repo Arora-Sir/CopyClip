@@ -8,7 +8,6 @@ use std::io::{BufRead, Write};
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
 
-use crate::b64;
 use crate::model::{ClipDescriptor, ClipPayload};
 
 type HmacSha256 = Hmac<Sha256>;

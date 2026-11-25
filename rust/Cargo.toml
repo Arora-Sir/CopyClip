@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/copyclip-core", "crates/copyclip-platform"]
+members = ["crates/copyclip-core", "crates/copyclip-platform", "app"]
 
 [workspace.package]
 version = "4.0.0-alpha.1"
