@@ -87,13 +87,6 @@ impl ControlServer {
         format!("http://127.0.0.1:{}", self.port)
     }
 
-    /// The URL that signs a window in (sets the cookie) and lands on `route`.
-    pub fn launch_url(&self, route: &str, host_tag: Option<&str>) -> String {
-        let tag = host_tag.map(|h| format!("&host={h}")).unwrap_or_default();
-        let hash = if route.is_empty() { String::new() } else { format!("#/{route}") };
-        format!("{}/?t={}{tag}{hash}", self.url(), self.token)
-    }
-
     pub fn stop(&self) {
         self.server.unblock();
     }

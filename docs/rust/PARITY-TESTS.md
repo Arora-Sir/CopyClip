@@ -33,6 +33,12 @@ Python is the oracle. The Rust hub ships only when every row below passes agains
 - The window opens in a Tauri WebView2 window instead of a Chromium app window. Browser discovery, profile rotation and BUG-025 do not exist in Rust.
 - `seq` in HMAC frames accepts ASCII digits only (PROTOCOL.md).
 - The Tk dashboard (`--legacy-ui`) is not ported.
+- On connect Rust sends one CONF with the key, where Python first sends one with defaults (PROTOCOL.md, session start).
+- Node events are queued to a router thread. A push or Copy again therefore returns before routing finishes, and tests wait for the routed line instead of assuming it arrived with the reply.
+
+## Status
+
+- 2026-11-26: the Rust headless build passes the black-box tier, 34 of 34, the same suite Python passes. Every vector file replays green in `cargo test`. Device, system and soak rows are not run yet.
 
 ## Device test rules
 

@@ -19,7 +19,6 @@ use serde_json::json;
 use crate::transport::{Transport, TransportFactory, CLOSED};
 
 const LOG: &str = "copyclip.node.android";
-pub const CHUNK_BYTES: usize = 48 * 1024;
 const ACK_WINDOW: usize = 8;
 const INBOUND_STALE_S: f64 = 30.0;
 const DIRECT_STREAM_MIN: usize = 131_072;

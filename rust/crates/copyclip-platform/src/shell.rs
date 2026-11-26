@@ -111,3 +111,47 @@ impl Drop for KillOnCloseJob {
         }
     }
 }
+
+/// Let native popup menus (the tray menu) follow the Windows dark or light theme. Undocumented uxtheme ordinals 135 and 136, the same calls tray.py makes.
+pub fn allow_dark_menus() {
+    use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+    unsafe {
+        let lib = LoadLibraryW(crate::wide("uxtheme.dll").as_ptr());
+        if lib.is_null() {
+            return;
+        }
+        if let Some(set_mode) = GetProcAddress(lib, 135usize as *const u8) {
+            let set_mode: extern "system" fn(i32) -> i32 = std::mem::transmute(set_mode);
+            set_mode(1);
+        }
+        if let Some(flush) = GetProcAddress(lib, 136usize as *const u8) {
+            let flush: extern "system" fn() = std::mem::transmute(flush);
+            flush();
+        }
+    }
+}
+
+/// The native folder picker. None when cancelled.
+pub fn pick_folder(initial: &str) -> Option<String> {
+    use windows::core::HSTRING;
+    use windows::Win32::System::Com::*;
+    use windows::Win32::UI::Shell::*;
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        let opts = dialog.GetOptions().ok()?;
+        dialog.SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM).ok()?;
+        let _ = dialog.SetTitle(&HSTRING::from("Choose a folder for CopyClip"));
+        if !initial.is_empty() {
+            if let Ok(item) = SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(initial), None) {
+                let _ = dialog.SetFolder(&item);
+            }
+        }
+        dialog.Show(None).ok()?;
+        let item = dialog.GetResult().ok()?;
+        let path = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let s = path.to_string().ok();
+        CoTaskMemFree(Some(path.0 as _));
+        s
+    }
+}

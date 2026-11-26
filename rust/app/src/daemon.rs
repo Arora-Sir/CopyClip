@@ -34,6 +34,8 @@ pub struct Options {
     pub log_level: Option<String>,
     /// The arguments to pass to a replacement process on restart.
     pub passthrough: Vec<String>,
+    /// Started by the supervisor with --worker. A restart then exits with RESTART_CODE and the supervisor starts a fresh worker.
+    pub supervised: bool,
 }
 
 pub fn key_hex(settings: &Settings) -> String {
@@ -121,6 +123,41 @@ pub fn load_settings(path: &Path) -> Result<Settings, config::ConfigError> {
     Ok(Settings::new(raw, base))
 }
 
+/// The HKCU Run value `CopyClip`. Only an installed build may claim it, never a development build from `target`, because during parallel running that value starts the Python tray.
+pub fn apply_autostart(enabled: bool) {
+    let Ok(exe) = std::env::current_exe() else { return };
+    let path = exe.to_string_lossy().to_lowercase();
+    if path.contains("\\target\\") {
+        log::info!(target: "copyclip.tray", "autostart left alone: this is a development build");
+        return;
+    }
+    let result = if enabled {
+        copyclip_platform::shell::set_autostart("CopyClip", Some(&format!("\"{}\"", exe.display())))
+    } else {
+        copyclip_platform::shell::set_autostart("CopyClip", None)
+    };
+    match result {
+        Ok(()) => log::info!(target: "copyclip.tray", "autostart {}", if enabled { "registered" } else { "removed" }),
+        Err(e) => log::error!(target: "copyclip.tray", "could not update autostart (sync still runs this session): {e}"),
+    }
+}
+
+/// Ask a running instance to open its window, through its control API.
+fn forward_open_ui(state_dir: &Path) {
+    let Ok(text) = std::fs::read_to_string(state_dir.join("control.json")) else { return };
+    let ctl: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+    let (port, token) = (ctl["port"].as_u64().unwrap_or(0), ctl["token"].as_str().unwrap_or("").to_string());
+    let body = r#"{"route": "overview"}"#;
+    let _ = (|| -> std::io::Result<()> {
+        use std::io::{Read, Write};
+        let mut s = std::net::TcpStream::connect(("127.0.0.1", port as u16))?;
+        write!(s, "POST /api/ui/open HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-CopyClip-Token: {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())?;
+        let mut sink = Vec::new();
+        s.read_to_end(&mut sink)?;
+        Ok(())
+    })();
+}
+
 /// Run the daemon until /api/quit. Returns the process exit code.
 pub fn run(opts: Options) -> i32 {
     let settings = match load_settings(&opts.config) {
@@ -139,7 +176,13 @@ pub fn run(opts: Options) -> i32 {
     let mut guard = copyclip_platform::instance::SingleInstance::new(state_dir.join("copyclip.pid"), &mutex);
     if let Err(e) = guard.acquire(opts.replace) {
         log::debug!(target: LOG, "{e} Yielding.");
-        eprintln!("{e} Use --replace to take over.");
+        let quiet = std::env::var(crate::supervisor::SUPERVISED_ENV).is_ok_and(|v| v == "restart");
+        if !opts.headless && !quiet {
+            // A second launch from the Start menu or a shortcut opens the running instance's window instead.
+            forward_open_ui(&state_dir);
+        } else {
+            eprintln!("{e} Use --replace to take over.");
+        }
         return 0;
     }
     crate::logging::install_crash_diagnostics(&opts.logs_dir, &state_dir, opts.replace);
@@ -170,24 +213,45 @@ pub fn run(opts: Options) -> i32 {
     let s2 = stop.clone();
     let q2 = quitting.clone();
     let passthrough = opts.passthrough.clone();
+    let headless = opts.headless;
+    let supervised = opts.supervised;
+    let restart_requested = Arc::new(AtomicBool::new(false));
+    let r2 = restart_requested.clone();
+    let s3 = stop.clone();
     let hooks = Hooks {
-        open_window: None,
+        open_window: if headless { None } else { Some(Box::new(|route: &str| crate::gui::open_window(route))) },
         quit: Some(Box::new(move || {
             q2.store(true, Ordering::Relaxed);
             *s2.0.lock().unwrap() = true;
             s2.1.notify_all();
+            if !headless {
+                crate::gui::quit();
+            }
         })),
         restart: Some(Box::new(move || {
+            if supervised {
+                r2.store(true, Ordering::Relaxed);
+                *s3.0.lock().unwrap() = true;
+                s3.1.notify_all();
+                crate::gui::quit();
+                return;
+            }
             if let Ok(exe) = std::env::current_exe() {
                 let mut args = passthrough.clone();
                 args.push("--replace".into());
+                if !headless {
+                    args.push("--open-ui".into());
+                }
                 let _ = std::process::Command::new(exe).args(args).spawn();
             }
         })),
-        pick_folder: None,
-        autostart: None,
+        pick_folder: if headless { None } else { Some(Box::new(copyclip_platform::shell::pick_folder)) },
+        autostart: if headless { None } else { Some(Box::new(apply_autostart)) },
     };
-    let service = Service::new(hub.clone(), opts.config.clone(), opts.logs_dir.clone(), settings.path("key_file"), state_dir.clone(), settings.base.clone(), push.clone(), hooks);
+    if !headless {
+        apply_autostart(settings.flag("autostart"));
+    }
+    let service = Service::new(hub.clone(), opts.config.clone(), opts.logs_dir.clone(), settings.path("key_file"), state_dir.clone(), push.clone(), hooks);
     let control_file = state_dir.join("control.json");
     let server = match ControlServer::start(service.clone()) {
         Ok(s) => {
@@ -206,12 +270,16 @@ pub fn run(opts: Options) -> i32 {
         log::info!(target: "copyclip.tray", "headless: no tray icon or window, stop with POST /api/quit");
     }
 
-    let (lock, cv) = &*stop;
-    let mut done = lock.lock().unwrap();
-    while !*done {
-        done = cv.wait(done).unwrap();
+    match (&server, headless) {
+        (Some(s), false) => crate::gui::run(crate::gui::Shell { service: service.clone(), base_url: s.url(), token: s.token.clone(), open_ui: opts.open_ui }),
+        _ => {
+            let (lock, cv) = &*stop;
+            let mut done = lock.lock().unwrap();
+            while !*done {
+                done = cv.wait(done).unwrap();
+            }
+        }
     }
-    drop(done);
 
     if let Some(s) = &server {
         s.stop();
@@ -223,5 +291,5 @@ pub fn run(opts: Options) -> i32 {
     hub.stop();
     guard.release();
     crate::logging::mark_clean_exit(&state_dir);
-    0
+    if restart_requested.load(Ordering::Relaxed) { crate::supervisor::RESTART_CODE } else { 0 }
 }

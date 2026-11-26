@@ -1,0 +1,43 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "CopyClip",
+  "mainBinaryName": "CopyClip",
+  "version": "4.0.0-alpha.1",
+  "identifier": "com.mohitarora.copyclip",
+  "build": {
+    "frontendDist": "shell"
+  },
+  "app": {
+    "windows": [],
+    "withGlobalTauri": false,
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "CopyClip",
+    "copyright": "Apache-2.0",
+    "category": "Utility",
+    "shortDescription": "One clipboard across your Windows PC and Android devices",
+    "icon": ["icons/icon.ico"],
+    "resources": {
+      "../../windows_app/ui/index.html": "ui/index.html",
+      "../../windows_app/ui/app.js": "ui/app.js",
+      "../../windows_app/ui/app.css": "ui/app.css",
+      "../../windows_app/ui/icon.png": "ui/icon.png",
+      "../../windows_app/copyclip.ico": "copyclip.ico",
+      "../../config.example.json": "config.example.json"
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "displayLanguageSelector": false
+      }
+    }
+  }
+}

@@ -54,7 +54,6 @@ pub struct Service {
     pub logs_dir: PathBuf,
     pub key_path: PathBuf,
     pub state_dir: PathBuf,
-    pub base_dir: PathBuf,
     pub push: Option<Arc<PushListener>>,
     hooks: Hooks,
     cfg_lock: Mutex<()>,
@@ -121,14 +120,13 @@ fn level_rank(l: &str) -> u32 {
 
 impl Service {
     #[allow(clippy::too_many_arguments)]
-    pub fn new(hub: Arc<Hub>, config_path: PathBuf, logs_dir: PathBuf, key_path: PathBuf, state_dir: PathBuf, base_dir: PathBuf, push: Option<Arc<PushListener>>, hooks: Hooks) -> Arc<Service> {
+    pub fn new(hub: Arc<Hub>, config_path: PathBuf, logs_dir: PathBuf, key_path: PathBuf, state_dir: PathBuf, push: Option<Arc<PushListener>>, hooks: Hooks) -> Arc<Service> {
         let svc = Arc::new(Service {
             hub,
             config_path,
             logs_dir,
             key_path,
             state_dir,
-            base_dir,
             push,
             hooks,
             cfg_lock: Mutex::new(()),

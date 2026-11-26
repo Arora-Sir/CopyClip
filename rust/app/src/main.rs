@@ -5,10 +5,12 @@
 mod android;
 mod api;
 mod daemon;
+mod gui;
 mod laptop;
 mod logging;
 mod push;
 mod service;
+mod supervisor;
 mod transport;
 
 use std::path::PathBuf;
@@ -30,7 +32,7 @@ fn real_main() -> i32 {
     let mut config = data_dir().join("config.json");
     let mut logs_dir: Option<PathBuf> = None;
     let mut instance = String::new();
-    let (mut headless, mut no_clipboard, mut replace, mut open_ui, mut status) = (false, false, false, false, false);
+    let (mut headless, mut no_clipboard, mut replace, mut open_ui, mut status, mut worker) = (false, false, false, false, false, false);
     let mut log_level = None;
     let mut passthrough = Vec::new();
     let mut it = args.iter();
@@ -69,7 +71,10 @@ fn real_main() -> i32 {
                 None => return 2,
             },
             "--log-level" => match value("--log-level") {
-                Some(v) => log_level = Some(v),
+                Some(v) => {
+                    passthrough.extend(["--log-level".into(), v.clone()]);
+                    log_level = Some(v);
+                }
                 None => return 2,
             },
             "--headless" => {
@@ -81,6 +86,7 @@ fn real_main() -> i32 {
                 passthrough.push(a.clone());
             }
             "--replace" => replace = true,
+            "--worker" => worker = true,
             "--open-ui" => open_ui = true,
             "--status" => status = true,
             "--version" => {
@@ -102,7 +108,15 @@ fn real_main() -> i32 {
     if status {
         return print_status(&config);
     }
-    daemon::run(daemon::Options { config, logs_dir, instance, headless, no_clipboard, replace, open_ui, log_level, passthrough })
+    if !worker && !headless {
+        // The plain exe is the supervisor. It restarts the worker after a crash (ADR 0004).
+        let mut args = passthrough.clone();
+        if replace {
+            args.push("--replace".into());
+        }
+        return supervisor::run(args, &logs_dir, open_ui);
+    }
+    daemon::run(daemon::Options { config, logs_dir, instance, headless, no_clipboard, replace, open_ui, log_level, passthrough, supervised: worker })
 }
 
 /// Report from the running daemon's control API.
