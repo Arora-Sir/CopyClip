@@ -28,6 +28,9 @@ const LOG: &str = "copyclip.hub";
 /// Seconds an image must stay unchanged before announcing it again counts as a re-copy.
 pub const IMAGE_RECOPY_GUARD_S: f64 = 15.0;
 pub const TEXT_RECOPY_GUARD_S: f64 = 0.3;
+/// After a reconnect, the device's first report within this window is the catch-up read of what it already held, never a re-copy (F-1).
+/// NOTE: Live runs saw that report 1 to 3 s after the reconnect, behind the outbox drain, so 10 s leaves margin without hiding a real re-copy for long.
+pub const RECONNECT_CATCHUP_S: f64 = 10.0;
 /// A second image of the same size from the same device within this window, whose size differs by less than the tolerance, is a re-save.
 pub const RESAVE_WINDOW_S: f64 = 4.0;
 pub const RESAVE_SIZE_TOLERANCE: f64 = 0.02;
@@ -82,6 +85,7 @@ enum Event {
 struct RouteState {
     baseline_pending: HashSet<String>,
     baselined: HashSet<String>,
+    catchup_until: HashMap<String, f64>,
     last_stamp_node: Option<String>,
     last_stamp_time: f64,
 }
@@ -346,14 +350,16 @@ impl Hub {
     pub fn on_descriptor(&self, desc: &ClipDescriptor) {
         let allow_recopy = self.options().allow_recopy;
         let node = {
-            let _route = self.route.lock().unwrap();
+            let mut route = self.route.lock().unwrap();
             let known = self.dedup.known(&desc.sha256);
             for d in &self.domains {
                 d.note_observed(&desc.sha256, &desc.node);
             }
             if known {
                 let guard = if desc.is_image() { IMAGE_RECOPY_GUARD_S } else { TEXT_RECOPY_GUARD_S };
-                if allow_recopy && self.dedup.is_recopy(&desc.sha256, &desc.node, guard) {
+                // The first announcement after a reconnect is the catch-up read of a clip the device already held (F-1).
+                let catching_up = route.catchup_until.remove(&desc.node).is_some_and(|until| until > now());
+                if !catching_up && allow_recopy && self.dedup.is_recopy(&desc.sha256, &desc.node, guard) {
                     log::info!(target: LOG, "[{}] re-copied {}; re-fetching body to update clipboard", desc.node, desc.short());
                     self.dedup.prepare_for_redelivery(&desc.sha256, &desc.node);
                 } else {
@@ -422,7 +428,11 @@ impl Hub {
         let sha = payload.sha256().to_string();
         let source = payload.origin.clone();
         let guard = if payload.is_image() { IMAGE_RECOPY_GUARD_S } else { TEXT_RECOPY_GUARD_S };
-        if opts.allow_recopy && self.dedup.is_recopy(&sha, &source, guard) {
+        // The first report after a reconnect is the catch-up read of what the device already held (F-1).
+        let catching_up = st.catchup_until.remove(&source).is_some_and(|until| until > now());
+        if catching_up {
+            log::debug!(target: LOG, "[{source}] first report after reconnect; not treated as a re-copy");
+        } else if opts.allow_recopy && self.dedup.is_recopy(&sha, &source, guard) {
             log::info!(target: LOG, "[{source}] local re-copy of {}; refreshing mesh", payload.short());
             self.dedup.prepare_for_redelivery(&sha, &source);
         }
@@ -803,6 +813,8 @@ impl Hub {
             let first = st.baselined.insert(name.to_string());
             if first {
                 st.baseline_pending.insert(name.to_string());
+            } else {
+                st.catchup_until.insert(name.to_string(), now() + RECONNECT_CATCHUP_S);
             }
             first
         };

@@ -1,6 +1,6 @@
 //! Hub routing rules, ported from tests/unit/test_hub.py, test_storage.py and test_resaved_image.py.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -12,11 +12,12 @@ struct FakeNode {
     available: AtomicBool,
     result: Mutex<WriteResult>,
     writes: Mutex<Vec<ClipPayload>>,
+    refreshes: AtomicUsize,
 }
 
 impl FakeNode {
     fn new(name: &str) -> Arc<FakeNode> {
-        Arc::new(FakeNode { name: name.into(), available: AtomicBool::new(true), result: Mutex::new(WriteResult::Ok), writes: Mutex::new(Vec::new()) })
+        Arc::new(FakeNode { name: name.into(), available: AtomicBool::new(true), result: Mutex::new(WriteResult::Ok), writes: Mutex::new(Vec::new()), refreshes: AtomicUsize::new(0) })
     }
     fn texts(&self) -> Vec<String> {
         self.writes.lock().unwrap().iter().filter_map(|p| p.text()).collect()
@@ -39,6 +40,9 @@ impl ClipboardNode for FakeNode {
     fn write(&self, p: &ClipPayload) -> WriteResult {
         self.writes.lock().unwrap().push(p.clone());
         *self.result.lock().unwrap()
+    }
+    fn request_refresh(&self) {
+        self.refreshes.fetch_add(1, Ordering::Relaxed);
     }
 }
 
@@ -163,6 +167,55 @@ fn first_clip_after_connect_is_a_baseline_unless_it_changed() {
     assert!(s.laptop.texts().is_empty(), "baseline is not applied");
     s.hub.on_clip(text("new", "phone"), false);
     assert_eq!(s.laptop.texts(), vec!["new"]);
+}
+
+/// F-1 setup: phone baselined, the laptop's "older text" delivered to the phone, then a pause past the 0.3 s re-copy guard.
+fn reconnect_setup() -> Setup {
+    let s = setup(None, Policy::default());
+    s.hub.on_node_connected("phone");
+    s.hub.on_clip(text("baseline", "phone"), false);
+    s.hub.on_clip(text("older text", "laptop"), false);
+    std::thread::sleep(Duration::from_millis(350));
+    s.laptop.writes.lock().unwrap().clear();
+    s
+}
+
+#[test]
+fn reconnect_report_of_a_held_clip_is_not_pushed_back() {
+    let s = reconnect_setup();
+    s.hub.on_node_connected("phone");
+    s.hub.on_clip(text("older text", "phone"), false);
+    assert!(s.laptop.texts().is_empty(), "the catch-up read must not overwrite the laptop");
+}
+
+#[test]
+fn reconnect_announcement_of_a_held_clip_fetches_nothing() {
+    let s = reconnect_setup();
+    s.hub.on_node_connected("phone");
+    let before = s.phone.refreshes.load(Ordering::Relaxed);
+    let held = text("older text", "phone");
+    let desc = ClipDescriptor { node: "phone".into(), mime: "text/plain".into(), sha256: held.sha256().to_string(), ts: 0, sensitive: false, char_len: 10 };
+    s.hub.on_descriptor(&desc);
+    assert_eq!(s.phone.refreshes.load(Ordering::Relaxed), before);
+    assert!(s.laptop.texts().is_empty());
+}
+
+#[test]
+fn new_clip_copied_while_away_still_applies() {
+    let s = reconnect_setup();
+    s.hub.on_node_connected("phone");
+    s.hub.on_clip(text("copied while away", "phone"), false);
+    assert_eq!(s.laptop.texts(), vec!["copied while away"]);
+}
+
+#[test]
+fn real_recopy_after_the_catch_up_read_still_refreshes() {
+    let s = reconnect_setup();
+    s.hub.on_node_connected("phone");
+    s.hub.on_clip(text("older text", "phone"), false);
+    std::thread::sleep(Duration::from_millis(350));
+    s.hub.on_clip(text("older text", "phone"), false);
+    assert_eq!(s.laptop.texts(), vec!["older text"]);
 }
 
 #[test]
