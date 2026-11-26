@@ -42,6 +42,9 @@ log = logging.getLogger("copyclip.hub")
 
 #: Seconds an image must stay unchanged before announcing it again counts as a re-copy.
 IMAGE_RECOPY_GUARD_S = 15.0
+#: After a reconnect, the device's first report within this window is the catch-up read of what it already held, never a re-copy (F-1).
+#: NOTE: Live runs saw that report 1 to 3 s after the reconnect, behind the outbox drain, so 10 s leaves margin without hiding a real re-copy for long.
+RECONNECT_CATCHUP_S = 10.0
 #: A second image of the same size from the same device within this window, whose size differs by
 #: under this fraction, is a re-save of the first.
 RESAVE_WINDOW_S = 4.0
@@ -86,6 +89,7 @@ class Hub:
         self._route_lock = threading.Lock()
         self._baseline_pending: set[str] = set()
         self._baselined: set[str] = set()
+        self._catchup_until: dict[str, float] = {}
         self._last_stamp_node: str | None = None
         self._last_stamp_time: float = 0.0
         self.stats = {"observed": 0, "delivered": 0, "skipped": 0, "queued": 0}
@@ -293,7 +297,9 @@ class Hub:
             if known:
                 # Images use a long guard: a device echoing the same image right after we read it
                 # (Samsung bumps the clip stamp) is not a person copying it again.
-                if self.allow_recopy and self.dedup.is_recopy(
+                # The first announcement after a reconnect is the catch-up read of a clip the device already held (F-1).
+                catching_up = self._catchup_until.pop(desc.node, 0.0) > time.time()
+                if not catching_up and self.allow_recopy and self.dedup.is_recopy(
                         desc.sha256, desc.node, min_interval_s=IMAGE_RECOPY_GUARD_S if desc.is_image else 0.3):
                     log.info("[%s] re-copied %s; re-fetching body to update clipboard",
                              desc.node, desc.short)
@@ -353,7 +359,11 @@ class Hub:
             sha = payload.sha256
             source = payload.origin
 
-            if self.allow_recopy and self.dedup.is_recopy(
+            # The first report after a reconnect is the catch-up read of what the device already held (F-1).
+            catching_up = self._catchup_until.pop(source, 0.0) > time.time()
+            if catching_up:
+                log.debug("[%s] first report after reconnect; not treated as a re-copy", source)
+            elif self.allow_recopy and self.dedup.is_recopy(
                     sha, source, min_interval_s=IMAGE_RECOPY_GUARD_S if payload.is_image else 0.3):
                 log.info("[%s] local re-copy of %s; refreshing mesh", source, payload.short)
                 self.dedup.prepare_for_redelivery(sha, source)
@@ -738,6 +748,8 @@ class Hub:
             if first_time:
                 self._baselined.add(node.name)
                 self._baseline_pending.add(node.name)
+            else:
+                self._catchup_until[node.name] = time.time() + RECONNECT_CATCHUP_S
         log.info("[%s] %s", node.name,
                  "connected; adopting its clip as the baseline" if first_time
                  else "reconnected; catching up (a clip copied while it was away will apply)")

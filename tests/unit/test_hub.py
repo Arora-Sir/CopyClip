@@ -1,10 +1,11 @@
 import os
 import tempfile
 import unittest
+from unittest import mock
 
-from tests.fakes import FakeNode
+from tests.fakes import FakeClock, FakeNode
 from core.hub import Hub
-from core.models import ClipPayload, WriteResult
+from core.models import ClipDescriptor, ClipPayload, WriteResult
 from core.outbox import Outbox
 from core.policy import Policy
 from domains.sync_domain import SyncDomain
@@ -171,6 +172,56 @@ class ReloadConfigTests(HubBase):
         before = (hub.policy.allow_images, hub.policy.max_image_bytes)
         hub.reload_config({})
         self.assertEqual((hub.policy.allow_images, hub.policy.max_image_bytes), before)
+
+
+class ReconnectRecopyTests(HubBase):
+    """F-1: the clip a device re-reports right after a reconnect is a catch-up read, not the user copying it again."""
+
+    def setUp(self):
+        super().setUp()
+        self.clock = FakeClock()
+        patcher = mock.patch("time.time", self.clock)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.hub, self.n = make_hub(self.tmp.name, nodes=[FakeNode("laptop"), FakeNode("phone")])
+        self.hub.on_node_connected(self.n["phone"])
+        self.hub.on_clip(ClipPayload.from_text("baseline", "phone"))
+        self.hub.on_clip(ClipPayload.from_text("older text", "laptop"))
+        self.clock.advance(5)
+        self.n["laptop"].writes.clear()
+
+    def test_reconnect_report_of_a_held_clip_is_not_pushed_back(self):
+        self.hub.on_node_connected(self.n["phone"])
+        self.clock.advance(1)
+        self.hub.on_clip(ClipPayload.from_text("older text", "phone"))
+        self.assertEqual(self.n["laptop"].writes, [])
+
+    def test_reconnect_announcement_of_a_held_clip_fetches_nothing(self):
+        held = ClipPayload.from_text("older text", "phone")
+        desc = ClipDescriptor(node="phone", mime="text/plain", sha256=held.sha256, sensitive=False, char_len=len("older text"))
+        self.hub.on_node_connected(self.n["phone"])
+        before = self.n["phone"].refreshes
+        self.clock.advance(1)
+        self.hub.on_descriptor(desc)
+        self.assertEqual((self.n["phone"].refreshes, self.n["laptop"].writes), (before, []))
+
+    def test_new_clip_copied_while_away_still_applies(self):
+        self.hub.on_node_connected(self.n["phone"])
+        self.hub.on_clip(ClipPayload.from_text("copied while away", "phone"))
+        self.assertEqual([p.text for p in self.n["laptop"].writes], ["copied while away"])
+
+    def test_real_recopy_after_the_catch_up_read_still_refreshes(self):
+        self.hub.on_node_connected(self.n["phone"])
+        self.hub.on_clip(ClipPayload.from_text("older text", "phone"))
+        self.clock.advance(2)
+        self.hub.on_clip(ClipPayload.from_text("older text", "phone"))
+        self.assertEqual([p.text for p in self.n["laptop"].writes], ["older text"])
+
+    def test_recopy_long_after_a_reconnect_with_no_report_still_refreshes(self):
+        self.hub.on_node_connected(self.n["phone"])
+        self.clock.advance(60)
+        self.hub.on_clip(ClipPayload.from_text("older text", "phone"))
+        self.assertEqual([p.text for p in self.n["laptop"].writes], ["older text"])
 
 
 if __name__ == "__main__":
