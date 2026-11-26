@@ -112,6 +112,23 @@ impl Drop for KillOnCloseJob {
     }
 }
 
+/// Borrow the console of the parent process (a terminal) so CLI output shows up in a GUI-subsystem exe.
+/// NOTE: Does nothing when the parent has no console (Explorer, the supervisor) or when stdout is already a pipe, so tests that capture output keep working.
+pub fn attach_parent_console() {
+    use windows_sys::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
+    unsafe {
+        AttachConsole(ATTACH_PARENT_PROCESS);
+    }
+}
+
+/// Show a blocking error box, the same "CopyClip cannot start" dialog tray.py shows for a bad config.
+pub fn error_box(title: &str, message: &str) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR};
+    unsafe {
+        MessageBoxW(std::ptr::null_mut(), crate::wide(message).as_ptr(), crate::wide(title).as_ptr(), MB_ICONERROR);
+    }
+}
+
 /// Let native popup menus (the tray menu) follow the Windows dark or light theme. Undocumented uxtheme ordinals 135 and 136, the same calls tray.py makes.
 pub fn allow_dark_menus() {
     use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};

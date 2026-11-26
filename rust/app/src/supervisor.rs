@@ -10,6 +10,8 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 pub const RESTART_CODE: i32 = 3;
+/// The worker exits with 2 when config.json is invalid. A restart cannot fix that, so the supervisor stops.
+pub const CONFIG_ERROR_CODE: i32 = 2;
 pub const SUPERVISED_ENV: &str = "COPYCLIP_SUPERVISED";
 const SUPERVISOR_MUTEX: &str = r"Local\CopyClipSupervisor";
 
@@ -75,6 +77,10 @@ pub fn run(worker_args: Vec<String>, logs_dir: &Path, open_ui: bool) -> i32 {
                 log_line(logs_dir, "worker asked for a restart");
                 with_window = true;
                 continue;
+            }
+            CONFIG_ERROR_CODE => {
+                log_line(logs_dir, "worker refused to start: config.json has problems (shown to the user); not restarting");
+                return CONFIG_ERROR_CODE;
             }
             _ => {}
         }

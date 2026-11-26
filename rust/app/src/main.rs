@@ -1,6 +1,9 @@
 //! CopyClip: one clipboard across a Windows PC and Android devices over Tailscale.
 //!
 //! NOTE: Flags match `windows_app/tray.py`, so the black-box tier and the device scripts drive either build the same way.
+//! NOTE: GUI subsystem, so a start from Explorer, the Run key or the supervisor never opens a console window that kills the worker when closed.
+
+#![windows_subsystem = "windows"]
 
 mod android;
 mod api;
@@ -24,7 +27,26 @@ fn data_dir() -> PathBuf {
 }
 
 fn main() {
+    if wants_console(std::env::args().skip(1)) {
+        copyclip_platform::shell::attach_parent_console();
+    }
     std::process::exit(real_main());
+}
+
+/// True for runs that print to a terminal (status, version, help, import, headless, a bad argument).
+/// NOTE: The tray and worker never attach, because closing a terminal they were attached to would end them.
+fn wants_console(args: impl Iterator<Item = String>) -> bool {
+    let mut args = args;
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "--config" | "--logs-dir" | "--instance" | "--log-level" => {
+                args.next();
+            }
+            "--worker" | "--open-ui" | "--replace" | "--no-clipboard" => {}
+            _ => return true,
+        }
+    }
+    false
 }
 
 fn real_main() -> i32 {

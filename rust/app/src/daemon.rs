@@ -163,9 +163,10 @@ pub fn run(opts: Options) -> i32 {
     let settings = match load_settings(&opts.config) {
         Ok(s) => s,
         Err(e) => {
-            eprintln!("config.json has problems:");
-            for p in &e.0 {
-                eprintln!("  - {p}");
+            let message = format!("config.json has problems:\n{}", e.0.iter().map(|p| format!("  - {p}")).collect::<Vec<_>>().join("\n"));
+            eprintln!("{message}");
+            if !opts.headless {
+                copyclip_platform::shell::error_box("CopyClip cannot start", &format!("{message}\n\nFile: {}", opts.config.display()));
             }
             return 2;
         }
