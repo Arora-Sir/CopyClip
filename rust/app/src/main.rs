@@ -89,6 +89,10 @@ fn real_main() -> i32 {
             "--worker" => worker = true,
             "--open-ui" => open_ui = true,
             "--status" => status = true,
+            "--import" => {
+                let Some(src) = value("--import") else { return 2 };
+                return import(&PathBuf::from(src), &config);
+            }
             "--version" => {
                 println!("CopyClip {VERSION}");
                 return 0;
@@ -117,6 +121,64 @@ fn real_main() -> i32 {
         return supervisor::run(args, &logs_dir, open_ui);
     }
     daemon::run(daemon::Options { config, logs_dir, instance, headless, no_clipboard, replace, open_ui, log_level, passthrough, supervised: worker })
+}
+
+/// Copy config.json, the key file and state/ from a Python checkout into the data folder, once (ADR 0008).
+/// NOTE: Relative paths in the old config pointed into the checkout, so `dex` becomes absolute and `key_file` and `state_dir` become local names.
+fn import(source: &std::path::Path, target_config: &std::path::Path) -> i32 {
+    let src_cfg = source.join("config.json");
+    let mut cfg = match copyclip_core::config::load_config(&src_cfg, true) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("cannot import {}: {e}", src_cfg.display());
+            return 2;
+        }
+    };
+    if target_config.exists() {
+        eprintln!("{} already exists. Move it away first, nothing was changed.", target_config.display());
+        return 2;
+    }
+    let dest = target_config.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
+    let text = |k: &str| cfg.get(k).and_then(serde_json::Value::as_str).unwrap_or("").to_string();
+    let key_src = source.join(text("key_file"));
+    let state_src = source.join(text("state_dir"));
+    let dex_src = source.join(text("dex"));
+    let result = (|| -> std::io::Result<()> {
+        std::fs::create_dir_all(&dest)?;
+        if key_src.is_file() {
+            std::fs::copy(&key_src, dest.join("copyclip.key"))?;
+        }
+        if state_src.is_dir() {
+            let state_dest = dest.join("state");
+            std::fs::create_dir_all(state_dest.join("outbox"))?;
+            for name in ["outbox.json", "baseline.json", "paused_devices.json"] {
+                if state_src.join(name).is_file() {
+                    std::fs::copy(state_src.join(name), state_dest.join(name))?;
+                }
+            }
+            if let Ok(entries) = std::fs::read_dir(state_src.join("outbox")) {
+                for e in entries.flatten() {
+                    std::fs::copy(e.path(), state_dest.join("outbox").join(e.file_name()))?;
+                }
+            }
+        }
+        Ok(())
+    })();
+    if let Err(e) = result {
+        eprintln!("import failed: {e}");
+        return 1;
+    }
+    cfg.insert("key_file".into(), "copyclip.key".into());
+    cfg.insert("state_dir".into(), "state".into());
+    if dex_src.is_file() {
+        cfg.insert("dex".into(), dex_src.to_string_lossy().into_owned().into());
+    }
+    if let Err(e) = copyclip_core::config::save_config(target_config, &cfg) {
+        eprintln!("could not write {}: {e}", target_config.display());
+        return 1;
+    }
+    println!("Imported config, key and state from {} into {}", source.display(), dest.display());
+    0
 }
 
 /// Report from the running daemon's control API.
