@@ -272,11 +272,13 @@ pub fn run(opts: Options) -> i32 {
     let server = match ControlServer::start(service.clone()) {
         Ok(s) => {
             let body = json!({"port": s.port, "token": s.token, "pid": std::process::id()}).to_string();
-            // Lock the file down while it is still empty, so the token never sits in a file other accounts can read.
-            // NOTE: An atomic rename would bring back the inherited ACL from the temp file, so the token is written into the locked file in place.
-            let written = std::fs::write(&control_file, b"").and_then(|()| {
-                copyclip_platform::shell::restrict_to_current_user(&control_file);
-                std::fs::write(&control_file, body.as_bytes())
+            // The token goes into a temp file that is locked down while still empty, then renamed over control.json, so readers never see a partial file.
+            // NOTE: A rename on the same volume keeps the temp file's own (non-inherited) ACL, the same rule as windows_app/fileacl.py write_private.
+            let tmp = control_file.with_extension("json.tmp");
+            let written = std::fs::write(&tmp, b"").and_then(|()| {
+                copyclip_platform::shell::restrict_to_current_user(&tmp);
+                std::fs::write(&tmp, body.as_bytes())?;
+                std::fs::rename(&tmp, &control_file)
             });
             if let Err(e) = written {
                 log::error!(target: LOG, "could not write control.json: {e}");
