@@ -121,6 +121,36 @@ pub fn attach_parent_console() {
     }
 }
 
+/// Limit a secret file to the signed-in user and SYSTEM, dropping inherited entries (a D: drive usually grants every local account read access).
+/// Returns false when the file is missing or icacls fails. Same rule as windows_app/fileacl.py.
+pub fn restrict_to_current_user(path: &std::path::Path) -> bool {
+    use std::os::windows::process::CommandExt;
+    if !path.exists() {
+        return false;
+    }
+    let domain = std::env::var("USERDOMAIN").unwrap_or_default();
+    let name = std::env::var("USERNAME").unwrap_or_default();
+    let user = if domain.is_empty() { name } else { format!("{domain}\\{name}") };
+    let out = std::process::Command::new("icacls")
+        .arg(path)
+        .args(["/inheritance:r", "/grant:r"])
+        .arg(format!("{user}:(F)"))
+        .arg("*S-1-5-18:(F)")
+        .creation_flags(0x0800_0000)
+        .output();
+    match out {
+        Ok(o) if o.status.success() => true,
+        Ok(o) => {
+            log::warn!("could not restrict access to {}: {}", path.display(), String::from_utf8_lossy(&o.stdout).trim());
+            false
+        }
+        Err(e) => {
+            log::warn!("could not run icacls for {}: {e}", path.display());
+            false
+        }
+    }
+}
+
 /// Show a blocking error box, the same "CopyClip cannot start" dialog tray.py shows for a bad config.
 pub fn error_box(title: &str, message: &str) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR};
@@ -170,5 +200,27 @@ pub fn pick_folder(initial: &str) -> Option<String> {
         let s = path.to_string().ok();
         CoTaskMemFree(Some(path.0 as _));
         s
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn restrict_leaves_only_the_user_and_system() {
+        let path = std::env::temp_dir().join(format!("copyclip-acl-test-{}", std::process::id()));
+        std::fs::write(&path, b"").unwrap();
+        assert!(super::restrict_to_current_user(&path));
+        let acl = String::from_utf8_lossy(&std::process::Command::new("icacls").arg(&path).output().unwrap().stdout).into_owned();
+        std::fs::write(&path, b"owner can still write").unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert!(acl.contains("SYSTEM"), "{acl}");
+        for broad in [r"BUILTIN\Users", "Authenticated Users", "Everyone", "(I)"] {
+            assert!(!acl.contains(broad), "{broad} still in {acl}");
+        }
+    }
+
+    #[test]
+    fn restrict_on_a_missing_file_is_false() {
+        assert!(!super::restrict_to_current_user(std::path::Path::new(r"Z:\no\such\copyclip-file")));
     }
 }

@@ -42,6 +42,19 @@ pub fn key_hex(settings: &Settings) -> String {
     config::read_key_file(&settings.path("key_file"), 32).map(|k| String::from_utf8_lossy(&k).into_owned()).unwrap_or_default()
 }
 
+/// The helper dex: the configured path when that file exists, else the copy the installer puts beside the exe.
+fn dex_path(settings: &Settings) -> PathBuf {
+    let configured = settings.path("dex");
+    if configured.is_file() {
+        return configured;
+    }
+    let bundled = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("clipbridge.dex")));
+    match bundled {
+        Some(b) if b.is_file() => b,
+        _ => configured,
+    }
+}
+
 pub fn build_hub(settings: &Settings, no_clipboard: bool) -> Arc<Hub> {
     let raw = &settings.raw;
     let storage = laptop_storage(raw);
@@ -75,7 +88,7 @@ pub fn build_hub(settings: &Settings, no_clipboard: bool) -> Arc<Hub> {
             let k = key.clone().into_bytes();
             Arc::new(move || Box::new(TcpTransport::new(&host, port, k.clone())) as Box<dyn Transport>)
         } else {
-            let (device, dex, adb) = (dev.device.clone(), settings.path("dex"), settings.text("adb").to_string());
+            let (device, dex, adb) = (dev.device.clone(), dex_path(settings), settings.text("adb").to_string());
             Arc::new(move || Box::new(AdbTransport::new(&device, dex.clone(), &adb)) as Box<dyn Transport>)
         };
         let node = AndroidNode::new(&dev.name, factory, android_cfg.clone());
@@ -188,6 +201,8 @@ pub fn run(opts: Options) -> i32 {
     }
     crate::logging::install_crash_diagnostics(&opts.logs_dir, &state_dir, opts.replace);
 
+    // The mesh key inherits the drive's ACL, which lets every local account read it.
+    copyclip_platform::shell::restrict_to_current_user(&settings.path("key_file"));
     let hub = build_hub(&settings, opts.no_clipboard);
     let push = match config::read_key_file(&settings.path("key_file"), 32) {
         Ok(key) => {
@@ -257,7 +272,13 @@ pub fn run(opts: Options) -> i32 {
     let server = match ControlServer::start(service.clone()) {
         Ok(s) => {
             let body = json!({"port": s.port, "token": s.token, "pid": std::process::id()}).to_string();
-            if let Err(e) = copyclip_core::fsutil::write_atomic(&control_file, ".control-", body.as_bytes()) {
+            // Lock the file down while it is still empty, so the token never sits in a file other accounts can read.
+            // NOTE: An atomic rename would bring back the inherited ACL from the temp file, so the token is written into the locked file in place.
+            let written = std::fs::write(&control_file, b"").and_then(|()| {
+                copyclip_platform::shell::restrict_to_current_user(&control_file);
+                std::fs::write(&control_file, body.as_bytes())
+            });
+            if let Err(e) = written {
                 log::error!(target: LOG, "could not write control.json: {e}");
             }
             Some(s)
