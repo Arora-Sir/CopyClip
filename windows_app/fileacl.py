@@ -21,6 +21,20 @@ def current_user() -> str:
     return f"{domain}\\{name}" if domain else name
 
 
+def write_private(path: str, text: str) -> None:
+    """Write `text` so that only the current user and SYSTEM can ever read it, and readers never see a partial file.
+    NOTE: The temp file is locked down while still empty, filled, then renamed over `path`.
+    NOTE: A rename on the same volume keeps the temp file's own (non-inherited) ACL, which tests/unit/test_fileacl.py checks.
+    """
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8"):
+        pass
+    restrict_to_current_user(tmp)
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    os.replace(tmp, path)
+
+
 def restrict_to_current_user(path: str) -> bool:
     """Drop inherited entries and grant full control to the current user and SYSTEM only. Returns False when icacls fails."""
     if os.name != "nt" or not os.path.exists(path):

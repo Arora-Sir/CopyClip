@@ -443,12 +443,7 @@ def unregister_autostart() -> None:
 def _write_control_file(path: str, server: ControlServer) -> None:
     """Lets `copyclip.py --status` find the running daemon's API. Same-user readable only."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    # Lock the file down while it is still empty, so the token never sits in a file other accounts can read.
-    with open(path, "w", encoding="utf-8"):
-        pass
-    fileacl.restrict_to_current_user(path)
-    with open(path, "w", encoding="utf-8") as fh:
-        json.dump({"port": server.port, "token": server.token, "pid": os.getpid()}, fh)
+    fileacl.write_private(path, json.dumps({"port": server.port, "token": server.token, "pid": os.getpid()}))
 
 
 def _restart_self() -> None:
