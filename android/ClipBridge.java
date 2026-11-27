@@ -28,6 +28,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
@@ -925,15 +926,33 @@ public final class ClipBridge {
         }
     }
 
+    // The conf holds the mesh key, so only the shell user may read or write it.
+    // NOTE: The bytes go into a temp file that is locked down before anything is written, then renamed over the old file, so the key is never in a file others can open.
+    // NOTE: The old 0666 file is replaced on the first CONF after an upgrade, and the rename keeps the temp file's owner-only mode.
+    private static void writeOwnerOnly(File target, byte[] data) throws IOException {
+        File tmp = new File(target.getParentFile(), target.getName() + ".tmp");
+        tmp.delete();
+        if (!tmp.createNewFile()) {
+            throw new IOException("cannot create " + tmp);
+        }
+        tmp.setReadable(false, false);
+        tmp.setWritable(false, false);
+        tmp.setExecutable(false, false);
+        tmp.setReadable(true, true);
+        tmp.setWritable(true, true);
+        try (FileOutputStream fos = new FileOutputStream(tmp)) {
+            fos.write(data);
+        }
+        if (!tmp.renameTo(target)) {
+            tmp.delete();
+            throw new IOException("cannot replace " + target);
+        }
+    }
+
     private static void handleConf(String rest) {
         try {
             byte[] decoded = Base64.getDecoder().decode(rest);
-            File confFile = new File("/data/local/tmp/copyclip_conf.json");
-            try (FileOutputStream fos = new FileOutputStream(confFile)) {
-                fos.write(decoded);
-            }
-            confFile.setReadable(true, false);
-            confFile.setWritable(true, false);
+            writeOwnerOnly(new File("/data/local/tmp/copyclip_conf.json"), decoded);
 
             applyConfJson(new String(decoded, StandardCharsets.UTF_8));
             emit("CONF-ACK");

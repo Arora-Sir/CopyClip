@@ -37,7 +37,7 @@ import winclip  # noqa: E402
 from copyclip import build_hub, build_push_listener, load_config, setup_logging  # noqa: E402
 from core import config as cfgmod  # noqa: E402
 from core.single_instance import AlreadyRunning, SingleInstance  # noqa: E402
-from windows_app import launcher  # noqa: E402
+from windows_app import fileacl, launcher  # noqa: E402
 from windows_app.control_api import ControlServer  # noqa: E402
 from windows_app.service import ControlService  # noqa: E402
 
@@ -443,6 +443,10 @@ def unregister_autostart() -> None:
 def _write_control_file(path: str, server: ControlServer) -> None:
     """Lets `copyclip.py --status` find the running daemon's API. Same-user readable only."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    # Lock the file down while it is still empty, so the token never sits in a file other accounts can read.
+    with open(path, "w", encoding="utf-8"):
+        pass
+    fileacl.restrict_to_current_user(path)
     with open(path, "w", encoding="utf-8") as fh:
         json.dump({"port": server.port, "token": server.token, "pid": os.getpid()}, fh)
 
@@ -483,6 +487,8 @@ def main() -> int:
     from core.logsetup import install_crash_diagnostics
     install_crash_diagnostics(os.path.join(HERE, "logs"), os.path.join(HERE, cfg["state_dir"]),
                               replaced_old=bool(args.replace))
+    # The mesh key inherits the drive's ACL, which lets every local account read it.
+    fileacl.restrict_to_current_user(os.path.join(HERE, cfg["key_file"]))
 
     try:
         if cfg.get("autostart", True):

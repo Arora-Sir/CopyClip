@@ -29,9 +29,14 @@ The window is a browser talking to the tray over loopback. The rules that keep o
 - state-changing calls must send JSON and, when using the cookie, a matching `Origin`, which blocks cross-site form posts;
 - only a fixed list of static files is served, and folder-opening endpoints accept a name from a fixed set, never a path.
 
-The token is also stored in `state/control.json` for `copyclip.py --status`, readable by the same Windows user only. Any program running as you can read it, which is the same exposure as the clipboard itself.
+The token is also stored in `state/control.json` for `copyclip.py --status`. The tray locks that file to your Windows user and SYSTEM before it writes the token, and locks `copyclip.key` the same way at every start (`windows_app/fileacl.py`, tested in `tests/unit/test_fileacl.py`). Other accounts on the PC cannot read either file. Any program running as you can, which is the same exposure as the clipboard itself.
+
+## On the devices
+
+The helper keeps its settings, including the shared key, in `/data/local/tmp/copyclip_conf.json` so it can start again after a restart. The file is readable and writable by the shell user only (mode 0600), written through a temp file that is locked down before the key goes in. Ordinary apps cannot open it.
 
 ## Known limits
 
 - Any program running as your Windows user can read the Windows clipboard while a sensitive clip is on it. The auto-clear timer shortens that window and does not remove it.
 - The shared key is stored as text in `copyclip.key`. Protect that file as you would a password.
+- The companion Android app used to read the key from the helper's settings file. Since that file became shell-only, a fresh install of the app does not pick the key up by itself. An install that already has the key keeps it.
