@@ -39,13 +39,15 @@ impl ServiceError {
 pub type Reply = Result<Value, ServiceError>;
 type Hook = Box<dyn Fn(&str) + Send + Sync>;
 type Action = Box<dyn Fn() + Send + Sync>;
+type FolderPicker = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
+type Toggle = Box<dyn Fn(bool) + Send + Sync>;
 
 pub struct Hooks {
     pub open_window: Option<Hook>,
     pub quit: Option<Action>,
     pub restart: Option<Action>,
-    pub pick_folder: Option<Box<dyn Fn(&str) -> Option<String> + Send + Sync>>,
-    pub autostart: Option<Box<dyn Fn(bool) + Send + Sync>>,
+    pub pick_folder: Option<FolderPicker>,
+    pub autostart: Option<Toggle>,
 }
 
 pub struct Service {

@@ -87,11 +87,9 @@ impl Saver {
                 let t = now();
                 let mut last = self.last_saved.lock().unwrap();
                 if let Some((lp, ls, lt, _)) = last.as_ref() {
-                    if t - lt <= 8.0 && *ls < 60_000 && p.size() > 3 * ls && lp != &path && lp.exists() {
-                        if std::fs::remove_file(lp).is_ok() {
-                            copyclip_platform::shell::notify_file(lp, true);
-                            log::info!(target: LOG, "[{name}] pruned thumbnail preview duplicate: {}", lp.display());
-                        }
+                    if t - lt <= 8.0 && *ls < 60_000 && p.size() > 3 * ls && lp != &path && lp.exists() && std::fs::remove_file(lp).is_ok() {
+                        copyclip_platform::shell::notify_file(lp, true);
+                        log::info!(target: LOG, "[{name}] pruned thumbnail preview duplicate: {}", lp.display());
                     }
                 }
                 *last = Some((path.clone(), p.size(), t, p.origin.clone()));

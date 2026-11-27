@@ -19,8 +19,8 @@ impl Default for Policy {
 
 impl Policy {
     /// Replace the denylist. An invalid pattern leaves the old list in place and returns the error.
-    pub fn set_denylist(&mut self, patterns: &[String]) -> Result<(), fancy_regex::Error> {
-        let compiled = patterns.iter().map(|p| fancy_regex::Regex::new(p)).collect::<Result<Vec<_>, _>>()?;
+    pub fn set_denylist(&mut self, patterns: &[String]) -> Result<(), Box<fancy_regex::Error>> {
+        let compiled = patterns.iter().map(|p| fancy_regex::Regex::new(p).map_err(Box::new)).collect::<Result<Vec<_>, _>>()?;
         self.denylist = compiled;
         Ok(())
     }
