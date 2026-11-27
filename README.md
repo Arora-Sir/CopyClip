@@ -134,7 +134,7 @@ Sensitive clips in more detail: Android apps tag one-time codes and passwords wi
 ## Testing and reliability
 
 ```bash
-python tools/run_tests.py                                  # 290+ unit tests, about 15 seconds, no devices, no clipboard
+python tools/run_tests.py                                  # 400+ unit tests, about a minute, no devices, no clipboard
 COPYCLIP_SYSTEM_TESTS=1 python tools/run_tests.py --system # real Windows clipboard, with the tray app closed
 COPYCLIP_DEVICE_TESTS=1 python tools/run_tests.py --device tests/test_e2e.py   # real devices
 ```

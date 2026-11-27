@@ -39,7 +39,7 @@ CopyClip/
   copyclip.py              start here: python copyclip.py --status checks every device
   config.json              your settings (copy config.example.json, never committed)
   copyclip.key             the shared key, created on first run (never committed)
-  windows_app/tray.py      the tray app; start_silent.vbs and install_autostart.ps1 start it at sign-in
+  windows_app/tray.py      the tray app (start at sign-in comes from Settings)
   windows_app/ui/          the window (html, css, js)
   android/                 ClipBridge.java and build_dex.ps1, the helper that runs on each device
   bin/clipbridge.dex       the built helper (pushed to each device automatically)
@@ -53,11 +53,11 @@ CopyClip/
 1. **Install the prerequisites.** Windows 11, Python 3.11 or newer, Android platform-tools (`adb`), the Android SDK for the one-time dex build, and Tailscale on the PC and every device. No `pip install` is needed.
 2. **Get the code and copy the settings file.** `copy config.example.json config.json`.
 3. **Find each device's Tailscale address** (§0) and put it in `config.json` under `devices[]` (§1.3).
-4. **Build the on-device helper once.** `pwsh androiduild_dex.ps1` (§2.1).
+4. **Build the on-device helper once.** `pwsh android\build_dex.ps1` (§2.1).
 5. **Pair Wireless Debugging once per device** (§2.2). This is the only step that needs a cable or the pairing code.
 6. **Start the tray app.** `python windows_app	ray.py`, or double-click `Start CopyClip.bat` (§1.4). The CopyClip window opens when you click the tray icon.
 7. **Check it.** `python copyclip.py --status`, then copy a line of text on one device and paste it on another (§1.5).
-8. **Turn on start at sign-in** from Settings, or run `install_autostart.ps1` (§1.4).
+8. **Turn on start at sign-in** from Settings. `install_autostart.ps1` instead registers the headless `copyclip.py` (no tray, no window) as a scheduled task (§1.4).
 9. **Optional.** Group devices that already mirror each other (Samsung Continuity) under `domains[]`, and set the screenshot folder in Settings.
 10. **Run the tests** with `python toolsun_tests.py` to confirm your copy is healthy. Nothing in that run touches your clipboard or devices.
 
