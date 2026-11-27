@@ -28,7 +28,8 @@
       "../../windows_app/ui/app.css": "ui/app.css",
       "../../windows_app/ui/icon.png": "ui/icon.png",
       "../../windows_app/copyclip.ico": "copyclip.ico",
-      "../../config.example.json": "config.example.json"
+      "../../config.example.json": "config.example.json",
+      "../../bin/clipbridge.dex": "clipbridge.dex"
     },
     "windows": {
       "webviewInstallMode": {
