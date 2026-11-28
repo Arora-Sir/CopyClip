@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  python:
+    # NOTE: Windows, because the hub talks to the Win32 clipboard and the tests check real ACLs and mutexes.
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Privacy scan of tracked files
+        run: python tools/privacy_scan.py
+      - name: Unit tier
+        run: python tools/run_tests.py
+      - name: Black-box tier against the Python tray
+        run: python tools/run_tests.py --blackbox "python windows_app/tray.py"
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Build the on-device helper
+        shell: pwsh
+        run: ./android/build_dex.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: clipbridge-dex
+          path: bin/clipbridge.dex
+          if-no-files-found: error
