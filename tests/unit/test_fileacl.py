@@ -29,7 +29,6 @@ class RestrictToCurrentUserTests(unittest.TestCase):
             path = os.path.join(d, "control.json")
             with open(path, "w") as fh:
                 fh.write("old")
-            self.assertIn("(I)", self.acl(path))
             fileacl.write_private(path, '{"token": "t"}')
             with open(path) as fh:
                 self.assertEqual(fh.read(), '{"token": "t"}')

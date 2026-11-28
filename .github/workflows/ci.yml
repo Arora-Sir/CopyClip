@@ -26,9 +26,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # NOTE: Pinned to the interpreter the tray runs on. CPython 3.14.10 rejects one lenient base64 input that 3.14.3 accepts, which tests/vectors/wire.json records.
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.3"
       - name: Privacy scan of tracked files
         run: python tools/privacy_scan.py
       - name: Unit tier
