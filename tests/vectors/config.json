@@ -1,0 +1,353 @@
+{
+  "_about": "core.config.validate(with_defaults(raw)). problems are the exact strings the window shows.",
+  "defaults": {
+    "devices": [],
+    "domains": [],
+    "adb": "adb",
+    "dex": "bin/clipbridge.dex",
+    "key_file": "copyclip.key",
+    "state_dir": "state",
+    "max_chars": 800000,
+    "denylist_regex": [],
+    "allow_non_text": false,
+    "allow_images": false,
+    "max_image_bytes": 62914560,
+    "image_chunk_bytes": 49152,
+    "allow_sensitive": false,
+    "sensitive_wipe_s": 10.0,
+    "direct_password_sync": false,
+    "screenshot_backup_dir": "",
+    "screenshot_backup_include_devices": true,
+    "screenshot_device_subfolders": true,
+    "device_screenshot_paths": {},
+    "screenshot_exclude_from_history": true,
+    "camera_backup": true,
+    "camera_backup_dir": "",
+    "camera_device_subfolders": false,
+    "allow_recopy": true,
+    "adopt_on_connect": false,
+    "filter_screenshot_previews": true,
+    "hub_ip": "",
+    "push_port": 8387,
+    "dedup_ttl_s": 90.0,
+    "reconnect_min_s": 1.0,
+    "reconnect_max_s": 30.0,
+    "idle_ping_s": 60.0,
+    "ack_timeout_s": 4.0,
+    "log_level": "INFO",
+    "autostart": true,
+    "activity_previews": true,
+    "tray_left_click": "window"
+  },
+  "hot_reloadable": [
+    "ack_timeout_s",
+    "activity_previews",
+    "adopt_on_connect",
+    "allow_images",
+    "allow_non_text",
+    "allow_recopy",
+    "allow_sensitive",
+    "autostart",
+    "camera_backup",
+    "camera_backup_dir",
+    "camera_device_subfolders",
+    "denylist_regex",
+    "device_screenshot_paths",
+    "direct_password_sync",
+    "filter_screenshot_previews",
+    "max_chars",
+    "max_image_bytes",
+    "screenshot_backup_dir",
+    "screenshot_backup_include_devices",
+    "screenshot_device_subfolders",
+    "screenshot_exclude_from_history",
+    "sensitive_wipe_s",
+    "tray_left_click"
+  ],
+  "cases": [
+    {
+      "name": "defaults",
+      "raw": {},
+      "problems": []
+    },
+    {
+      "name": "one device",
+      "raw": {
+        "devices": [
+          {
+            "name": "phone",
+            "transport": "adb",
+            "device": "100.64.0.11:5555"
+          }
+        ]
+      },
+      "problems": []
+    },
+    {
+      "name": "bool fields wrong type",
+      "raw": {
+        "allow_images": 1,
+        "autostart": "yes",
+        "activity_previews": null
+      },
+      "problems": [
+        "allow_images must be true or false",
+        "autostart must be true or false",
+        "activity_previews must be true or false"
+      ]
+    },
+    {
+      "name": "integer fields",
+      "raw": {
+        "max_chars": 0,
+        "max_image_bytes": 2000000000,
+        "image_chunk_bytes": 100,
+        "push_port": 80
+      },
+      "problems": [
+        "max_chars must be between 1 and 5e+07 (got 0)",
+        "max_image_bytes must be between 1 and 1.07374e+09 (got 2000000000)",
+        "image_chunk_bytes must be between 1024 and 1.04858e+06 (got 100)",
+        "push_port must be between 1024 and 65535 (got 80)"
+      ]
+    },
+    {
+      "name": "integer given as float",
+      "raw": {
+        "max_chars": 5.0,
+        "push_port": 8387.5
+      },
+      "problems": [
+        "max_chars must be an integer",
+        "push_port must be an integer"
+      ]
+    },
+    {
+      "name": "bool where number expected",
+      "raw": {
+        "max_chars": true,
+        "dedup_ttl_s": false
+      },
+      "problems": [
+        "max_chars must be an integer",
+        "dedup_ttl_s must be a number"
+      ]
+    },
+    {
+      "name": "number ranges",
+      "raw": {
+        "sensitive_wipe_s": 0.5,
+        "dedup_ttl_s": 100000,
+        "reconnect_min_s": 0.05,
+        "idle_ping_s": 4000,
+        "ack_timeout_s": 0.1
+      },
+      "problems": [
+        "sensitive_wipe_s must be between 1 and 3600 (got 0.5)",
+        "dedup_ttl_s must be between 1 and 86400 (got 100000)",
+        "reconnect_min_s must be between 0.1 and 3600 (got 0.05)",
+        "idle_ping_s must be between 1 and 3600 (got 4000)",
+        "ack_timeout_s must be between 0.5 and 120 (got 0.1)"
+      ]
+    },
+    {
+      "name": "large out of range values",
+      "raw": {
+        "max_chars": 100000000,
+        "max_image_bytes": 1073741825,
+        "image_chunk_bytes": 2000000
+      },
+      "problems": [
+        "max_chars must be between 1 and 5e+07 (got 100000000)",
+        "max_image_bytes must be between 1 and 1.07374e+09 (got 1073741825)",
+        "image_chunk_bytes must be between 1024 and 1.04858e+06 (got 2000000)"
+      ]
+    },
+    {
+      "name": "reconnect order",
+      "raw": {
+        "reconnect_min_s": 10,
+        "reconnect_max_s": 5
+      },
+      "problems": [
+        "reconnect_min_s must not exceed reconnect_max_s"
+      ]
+    },
+    {
+      "name": "log level and tray click",
+      "raw": {
+        "log_level": "verbose",
+        "tray_left_click": "menu"
+      },
+      "problems": [
+        "log_level must be one of DEBUG, INFO, WARNING, ERROR",
+        "tray_left_click must be one of window, flyout"
+      ]
+    },
+    {
+      "name": "log level lower case is fine",
+      "raw": {
+        "log_level": "debug"
+      },
+      "problems": []
+    },
+    {
+      "name": "text fields",
+      "raw": {
+        "adb": 5,
+        "hub_ip": null,
+        "screenshot_backup_dir": [
+          "x"
+        ]
+      },
+      "problems": [
+        "adb must be text",
+        "hub_ip must be text",
+        "screenshot_backup_dir must be text"
+      ]
+    },
+    {
+      "name": "denylist not a list",
+      "raw": {
+        "denylist_regex": "abc"
+      },
+      "problems": [
+        "denylist_regex must be a list of patterns"
+      ]
+    },
+    {
+      "name": "denylist bad pattern",
+      "raw": {
+        "denylist_regex": [
+          "ok",
+          "(unclosed"
+        ]
+      },
+      "problems": [
+        "denylist_regex pattern '(unclosed' is invalid: missing ), unterminated subpattern at position 0"
+      ]
+    },
+    {
+      "name": "screenshot paths",
+      "raw": {
+        "device_screenshot_paths": {
+          "phone": 5
+        }
+      },
+      "problems": [
+        "device_screenshot_paths must map device names to folders"
+      ]
+    },
+    {
+      "name": "devices not a list",
+      "raw": {
+        "devices": {
+          "name": "phone"
+        }
+      },
+      "problems": [
+        "devices must be a list"
+      ]
+    },
+    {
+      "name": "device problems",
+      "raw": {
+        "devices": [
+          {
+            "name": "phone",
+            "transport": "adb",
+            "device": "100.64.0.11:5555"
+          },
+          {
+            "name": "phone",
+            "transport": "adb",
+            "device": "100.64.0.11:5555"
+          },
+          {
+            "name": "laptop",
+            "device": "x"
+          },
+          {
+            "name": "bad name!",
+            "device": ""
+          },
+          {
+            "name": "t",
+            "transport": "udp",
+            "device": "h",
+            "enabled": "y",
+            "label": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          "notadict"
+        ]
+      },
+      "problems": [
+        "duplicate device name 'phone'",
+        "device name 'laptop' is reserved for this PC",
+        "devices[3].name must be 1-32 letters, digits, '-' or '_'",
+        "devices[3]: device address is required",
+        "device 't': transport must be 'adb' or 'tcp'",
+        "device 't': enabled must be true or false",
+        "device 't': label must be text of at most 60 characters",
+        "devices[5] must be an object"
+      ]
+    },
+    {
+      "name": "domains",
+      "raw": {
+        "devices": [
+          {
+            "name": "phone",
+            "transport": "adb",
+            "device": "100.64.0.11:5555"
+          }
+        ],
+        "domains": [
+          {
+            "name": "s",
+            "members": [
+              "phone",
+              "ghost"
+            ]
+          },
+          {
+            "name": 5
+          },
+          {
+            "name": "e",
+            "members": []
+          }
+        ]
+      },
+      "problems": [
+        "domain 's' lists unknown device 'ghost'",
+        "every domain needs a name",
+        "domain 'e' needs a non-empty members list"
+      ]
+    },
+    {
+      "name": "domains not a list",
+      "raw": {
+        "devices": [
+          {
+            "name": "phone",
+            "transport": "adb",
+            "device": "100.64.0.11:5555"
+          }
+        ],
+        "domains": "x"
+      },
+      "problems": [
+        "domains must be a list"
+      ]
+    },
+    {
+      "name": "v1 migration",
+      "raw": {
+        "device": "100.64.0.11:5555",
+        "transport": "adb"
+      },
+      "problems": []
+    }
+  ]
+}
