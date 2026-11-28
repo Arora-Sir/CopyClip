@@ -48,3 +48,44 @@ jobs:
           name: clipbridge-dex
           path: bin/clipbridge.dex
           if-no-files-found: error
+
+  rust:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust -> target
+      # NOTE: tauri-build checks that every bundled resource exists, and the installer bundles bin/clipbridge.dex, so the dex is built before any cargo step.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Build the on-device helper
+        shell: pwsh
+        run: ./android/build_dex.ps1
+      - name: Toolchain
+        working-directory: rust
+        run: rustup show active-toolchain && cargo --version
+      - name: Format
+        working-directory: rust
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        working-directory: rust
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Tests
+        working-directory: rust
+        run: cargo test --workspace --locked
+      - name: Debug build for the black-box tier
+        working-directory: rust
+        run: cargo build -p copyclip --locked
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      # NOTE: The harness starts the daemon with the repo root as its working folder, so the exe path must be absolute.
+      - name: Black-box tier against the Rust daemon
+        shell: pwsh
+        run: python tools/run_tests.py --blackbox "$env:GITHUB_WORKSPACE\rust\target\debug\copyclip.exe"

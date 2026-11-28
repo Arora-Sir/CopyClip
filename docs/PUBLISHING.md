@@ -1,6 +1,6 @@
 # Publishing CopyClip
 
-Status as of 2026-11-19: the GitHub repository is **public** (published 2026-11-18, release v3.0.0, licence Apache-2.0). This page records how that was done and keeps the checklist for every later push.
+Status as of 2026-11-19: the GitHub repository is **public** (published 2026-11-18, release v3.0.0, licence Apache-2.0). This page records how that was done and keeps the checklist for every later push. Building and publishing a versioned installer is in [RELEASING.md](RELEASING.md).
 
 ## What was done on 2026-11-18
 
