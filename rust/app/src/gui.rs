@@ -147,7 +147,8 @@ fn tooltip(shell: &Shell) -> String {
         return "CopyClip: paused".into();
     }
     let rows = device_rows(shell);
-    let up = status["nodes"].as_object().map(|n| n.iter().filter(|(k, v)| *k != "laptop" && v["available"] == true && v["paused"] != true).count()).unwrap_or(0);
+    let up =
+        status["nodes"].as_object().map(|n| n.iter().filter(|(k, v)| *k != "laptop" && v["available"] == true && v["paused"] != true).count()).unwrap_or(0);
     format!("CopyClip: {up}/{} connected", rows.len())
 }
 

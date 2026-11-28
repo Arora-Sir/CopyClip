@@ -112,7 +112,8 @@ impl Saver {
             "image/webp" => ".webp",
             _ => ".jpg",
         };
-        let stem = format!("Photo {}{}", chrono::Local::now().format("%Y-%m-%d %H%M%S"), if p.origin.is_empty() { String::new() } else { format!("_{}", p.origin) });
+        let stem =
+            format!("Photo {}{}", chrono::Local::now().format("%Y-%m-%d %H%M%S"), if p.origin.is_empty() { String::new() } else { format!("_{}", p.origin) });
         let result = std::fs::create_dir_all(&dir).and_then(|_| {
             let path = unique(&dir, &stem, ext);
             std::fs::write(&path, &p.data).map(|_| path)

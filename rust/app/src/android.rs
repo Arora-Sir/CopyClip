@@ -435,7 +435,11 @@ impl AndroidNode {
             t.mark_dead();
             return WriteResult::Failed;
         }
-        if self.locked.load(Ordering::Relaxed) { WriteResult::Deferred } else { WriteResult::Ok }
+        if self.locked.load(Ordering::Relaxed) {
+            WriteResult::Deferred
+        } else {
+            WriteResult::Ok
+        }
     }
 
     fn try_direct_stream(&self, p: &ClipPayload) -> Option<WriteResult> {
@@ -541,7 +545,11 @@ impl AndroidNode {
         let secs = t0.elapsed().as_secs_f64();
         let rate = if secs > 0.0 { p.size() as f64 / 1_048_576.0 / secs } else { 0.0 };
         log::info!(target: LOG, "[{}] chunked write of {} bytes completed in {secs:.2}s ({rate:.2} MB/s)", self.name, p.size());
-        if self.locked.load(Ordering::Relaxed) { WriteResult::Deferred } else { WriteResult::Ok }
+        if self.locked.load(Ordering::Relaxed) {
+            WriteResult::Deferred
+        } else {
+            WriteResult::Ok
+        }
     }
 }
 

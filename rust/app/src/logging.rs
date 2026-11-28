@@ -103,12 +103,7 @@ impl log::Log for Logger {
         if !self.enabled(r.metadata()) {
             return;
         }
-        let rec = Record {
-            logger: logger_name(r.target()),
-            level: level_name(r.level()).into(),
-            message: r.args().to_string(),
-            exc: String::new(),
-        };
+        let rec = Record { logger: logger_name(r.target()), level: level_name(r.level()).into(), message: r.args().to_string(), exc: String::new() };
         let now = self.start.elapsed().as_secs_f64();
         let mut sink = self.sink.lock().unwrap_or_else(|e| e.into_inner());
         for out in sink.folder.push(rec, now) {

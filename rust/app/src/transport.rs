@@ -149,8 +149,13 @@ impl AdbTransport {
     }
 
     fn ensure_connected(&self) -> Result<(), TransportError> {
-        let res = run(&self.adb, &["connect", &self.device], self.connect_timeout)
-            .map_err(|e| if e.0.contains("timed out") { TransportError(format!("adb connect {} timed out after 15.0s", self.device)) } else { e })?;
+        let res = run(&self.adb, &["connect", &self.device], self.connect_timeout).map_err(|e| {
+            if e.0.contains("timed out") {
+                TransportError(format!("adb connect {} timed out after 15.0s", self.device))
+            } else {
+                e
+            }
+        })?;
         let blob = format!("{}{}", res.stdout, res.stderr);
         if !blob.to_lowercase().contains("connected") {
             return Err(TransportError(format!(
@@ -168,9 +173,8 @@ impl AdbTransport {
     }
 
     fn push_dex(&self) -> Result<(), TransportError> {
-        let local = std::fs::metadata(&self.dex)
-            .map_err(|_| TransportError(format!("{} missing. Run android\\build_dex.ps1 first.", self.dex.display())))?
-            .len();
+        let local =
+            std::fs::metadata(&self.dex).map_err(|_| TransportError(format!("{} missing. Run android\\build_dex.ps1 first.", self.dex.display())))?.len();
         if let Ok(stat) = self.adb(&["shell", &format!("stat -c %s {REMOTE_DEX}")], Duration::from_secs(5)) {
             if stat.status == 0 && stat.stdout.trim().parse::<u64>().ok() == Some(local) {
                 log::debug!(target: "copyclip.adb", "[{}] remote DEX up to date ({local} bytes); skipping push", self.device);
@@ -189,10 +193,8 @@ impl AdbTransport {
 impl Transport for AdbTransport {
     fn start(&self) -> Result<Receiver<String>, TransportError> {
         self.ensure_connected()?;
-        let _ = self.adb(
-            &["shell", &format!("pkill -f {MAIN_CLASS} 2>/dev/null || true; pkill -f {LEGACY_MAIN_CLASS} 2>/dev/null || true")],
-            Duration::from_secs(5),
-        );
+        let _ = self
+            .adb(&["shell", &format!("pkill -f {MAIN_CLASS} 2>/dev/null || true; pkill -f {LEGACY_MAIN_CLASS} 2>/dev/null || true")], Duration::from_secs(5));
         self.push_dex()?;
         let serve = format!("CLASSPATH={REMOTE_DEX} app_process / {MAIN_CLASS} serve");
         let mut cmd = Command::new(&self.adb);
@@ -300,8 +302,7 @@ impl Transport for TcpTransport {
             .ok()
             .and_then(|mut a| a.next())
             .ok_or_else(|| TransportError(format!("cannot reach {}:{}: address not found", self.host, self.port)))?;
-        let sock = TcpStream::connect_timeout(&addr, self.timeout)
-            .map_err(|e| TransportError(format!("cannot reach {}:{}: {e}", self.host, self.port)))?;
+        let sock = TcpStream::connect_timeout(&addr, self.timeout).map_err(|e| TransportError(format!("cannot reach {}:{}: {e}", self.host, self.port)))?;
         let _ = sock.set_nodelay(true);
         let _ = sock.set_read_timeout(Some(self.timeout));
         let mut reader = BufReader::new(sock.try_clone().map_err(|e| TransportError(e.to_string()))?);

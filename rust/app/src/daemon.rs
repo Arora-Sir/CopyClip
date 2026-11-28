@@ -97,7 +97,8 @@ pub fn build_hub(settings: &Settings, no_clipboard: bool) -> Arc<Hub> {
     }
     let mut domains = Vec::new();
     for spec in &settings.domains {
-        let members: Vec<Arc<dyn ClipboardNode>> = spec.members.iter().filter_map(|m| android.iter().find(|n| n.name() == m).map(|n| n.clone() as Arc<dyn ClipboardNode>)).collect();
+        let members: Vec<Arc<dyn ClipboardNode>> =
+            spec.members.iter().filter_map(|m| android.iter().find(|n| n.name() == m).map(|n| n.clone() as Arc<dyn ClipboardNode>)).collect();
         if members.is_empty() {
             log::warn!(target: LOG, "domain {} has no enabled members, skipping", spec.name);
             continue;
@@ -186,7 +187,11 @@ pub fn run(opts: Options) -> i32 {
     };
     crate::logging::setup(opts.log_level.as_deref().unwrap_or(settings.text("log_level")), &opts.logs_dir, opts.headless);
     let state_dir = settings.state_dir();
-    let mutex = if opts.instance.is_empty() { copyclip_platform::instance::MUTEX_NAME.to_string() } else { format!("{}-{}", copyclip_platform::instance::MUTEX_NAME, opts.instance) };
+    let mutex = if opts.instance.is_empty() {
+        copyclip_platform::instance::MUTEX_NAME.to_string()
+    } else {
+        format!("{}-{}", copyclip_platform::instance::MUTEX_NAME, opts.instance)
+    };
     let mut guard = copyclip_platform::instance::SingleInstance::new(state_dir.join("copyclip.pid"), &mutex);
     if let Err(e) = guard.acquire(opts.replace) {
         log::debug!(target: LOG, "{e} Yielding.");
@@ -315,5 +320,9 @@ pub fn run(opts: Options) -> i32 {
     hub.stop();
     guard.release();
     crate::logging::mark_clean_exit(&state_dir);
-    if restart_requested.load(Ordering::Relaxed) { crate::supervisor::RESTART_CODE } else { 0 }
+    if restart_requested.load(Ordering::Relaxed) {
+        crate::supervisor::RESTART_CODE
+    } else {
+        0
+    }
 }

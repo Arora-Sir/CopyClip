@@ -45,10 +45,18 @@ pub fn set_autostart(value_name: &str, command: Option<&str>) -> Result<(), Stri
             }
             None => {
                 let rc = RegDeleteKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr());
-                if rc == 2 { 0 } else { rc }
+                if rc == 2 {
+                    0
+                } else {
+                    rc
+                }
             }
         };
-        if rc == 0 { Ok(()) } else { Err(format!("registry error {rc}")) }
+        if rc == 0 {
+            Ok(())
+        } else {
+            Err(format!("registry error {rc}"))
+        }
     }
 }
 
@@ -58,9 +66,7 @@ pub fn autostart_command(value_name: &str) -> Option<String> {
     let name = wide(value_name);
     let mut buf = vec![0u16; 2048];
     let mut size = (buf.len() * 2) as u32;
-    let rc = unsafe {
-        RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), buf.as_mut_ptr() as _, &mut size)
-    };
+    let rc = unsafe { RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), buf.as_mut_ptr() as _, &mut size) };
     if rc != 0 {
         return None;
     }

@@ -10,8 +10,7 @@ use sha2::{Digest, Sha256};
 use crate::b64;
 
 pub const TEXT_MIMES: [&str; 2] = ["text/plain", "text/html"];
-pub const IMAGE_MIMES: [&str; 7] =
-    ["image/png", "image/jpeg", "image/gif", "image/bmp", "image/webp", "image/heic", "image/heif"];
+pub const IMAGE_MIMES: [&str; 7] = ["image/png", "image/jpeg", "image/gif", "image/bmp", "image/webp", "image/heic", "image/heif"];
 
 pub fn is_text_mime(mime: &str) -> bool {
     TEXT_MIMES.contains(&mime)
@@ -22,10 +21,7 @@ pub fn is_image_mime(mime: &str) -> bool {
 }
 
 pub fn now() -> f64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs_f64())
-        .unwrap_or(0.0)
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
 }
 
 pub fn sha256_hex(data: &[u8]) -> String {
@@ -52,15 +48,7 @@ pub struct ClipPayload {
 
 impl ClipPayload {
     pub fn new(mime: impl Into<String>, data: impl Into<Arc<[u8]>>, origin: impl Into<String>) -> Self {
-        Self {
-            mime: mime.into(),
-            data: data.into(),
-            origin: origin.into(),
-            ts: now(),
-            sensitive: false,
-            is_camera: false,
-            sha: Arc::new(OnceLock::new()),
-        }
+        Self { mime: mime.into(), data: data.into(), origin: origin.into(), ts: now(), sensitive: false, is_camera: false, sha: Arc::new(OnceLock::new()) }
     }
 
     pub fn from_text(text: &str, origin: &str) -> Self {

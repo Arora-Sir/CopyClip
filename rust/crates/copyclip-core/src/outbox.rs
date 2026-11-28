@@ -106,7 +106,10 @@ impl Outbox {
                     log::error!(target: LOG, "failed to persist outbox sidecar {name}: {e}");
                 }
                 live.push(name);
-                data.insert(key.clone(), json!({"mime": p.mime, "sha256": p.sha256(), "sidecar": true, "origin": p.origin, "ts": p.ts, "sensitive": p.sensitive}));
+                data.insert(
+                    key.clone(),
+                    json!({"mime": p.mime, "sha256": p.sha256(), "sidecar": true, "origin": p.origin, "ts": p.ts, "sensitive": p.sensitive}),
+                );
             } else {
                 let mut d = json!({"mime": p.mime, "data_b64": p.to_b64(), "origin": p.origin, "ts": p.ts, "sensitive": p.sensitive});
                 if p.is_camera {

@@ -17,7 +17,13 @@ struct FakeNode {
 
 impl FakeNode {
     fn new(name: &str) -> Arc<FakeNode> {
-        Arc::new(FakeNode { name: name.into(), available: AtomicBool::new(true), result: Mutex::new(WriteResult::Ok), writes: Mutex::new(Vec::new()), refreshes: AtomicUsize::new(0) })
+        Arc::new(FakeNode {
+            name: name.into(),
+            available: AtomicBool::new(true),
+            result: Mutex::new(WriteResult::Ok),
+            writes: Mutex::new(Vec::new()),
+            refreshes: AtomicUsize::new(0),
+        })
     }
     fn texts(&self) -> Vec<String> {
         self.writes.lock().unwrap().iter().filter_map(|p| p.text()).collect()
@@ -112,16 +118,9 @@ fn laptop_clip_goes_to_one_domain_member_and_every_standalone_node() {
     assert_eq!(s.pixel.texts(), vec!["hello"]);
     assert!(s.laptop.texts().is_empty(), "never back to the source");
     let ev = last_event(&s.hub);
-    let targets: Vec<(String, String)> = ev["targets"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|t| (t["node"].as_str().unwrap().into(), t["status"].as_str().unwrap().into()))
-        .collect();
-    assert_eq!(
-        targets,
-        vec![("pixel".into(), "delivered".into()), ("phone".into(), "delivered".into()), ("tab".into(), "mirrored".into())]
-    );
+    let targets: Vec<(String, String)> =
+        ev["targets"].as_array().unwrap().iter().map(|t| (t["node"].as_str().unwrap().into(), t["status"].as_str().unwrap().into())).collect();
+    assert_eq!(targets, vec![("pixel".into(), "delivered".into()), ("phone".into(), "delivered".into()), ("tab".into(), "mirrored".into())]);
     assert_eq!(ev["status"], "delivered");
 }
 

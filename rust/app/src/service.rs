@@ -122,7 +122,15 @@ fn level_rank(l: &str) -> u32 {
 
 impl Service {
     #[allow(clippy::too_many_arguments)]
-    pub fn new(hub: Arc<Hub>, config_path: PathBuf, logs_dir: PathBuf, key_path: PathBuf, state_dir: PathBuf, push: Option<Arc<PushListener>>, hooks: Hooks) -> Arc<Service> {
+    pub fn new(
+        hub: Arc<Hub>,
+        config_path: PathBuf,
+        logs_dir: PathBuf,
+        key_path: PathBuf,
+        state_dir: PathBuf,
+        push: Option<Arc<PushListener>>,
+        hooks: Hooks,
+    ) -> Arc<Service> {
         let svc = Arc::new(Service {
             hub,
             config_path,
@@ -150,19 +158,29 @@ impl Service {
     pub fn status(&self) -> Value {
         let mut s = self.hub.status();
         let cfg = self.cfg_or_defaults();
-        let devices: Vec<Map<String, Value>> = cfg.get("devices").and_then(Value::as_array).map(|a| a.iter().filter_map(|d| d.as_object().cloned()).collect()).unwrap_or_default();
+        let devices: Vec<Map<String, Value>> =
+            cfg.get("devices").and_then(Value::as_array).map(|a| a.iter().filter_map(|d| d.as_object().cloned()).collect()).unwrap_or_default();
         if let Some(nodes) = s["nodes"].as_object_mut() {
             for (name, info) in nodes.iter_mut() {
                 let dev = devices.iter().find(|d| d.get("name").and_then(Value::as_str) == Some(name.as_str())).cloned().unwrap_or_default();
                 info["kind"] = json!(if name == "laptop" { "this-pc" } else { "device" });
                 info["address"] = dev.get("device").cloned().unwrap_or(json!(""));
                 info["transport"] = dev.get("transport").cloned().unwrap_or(json!("adb"));
-                let label = dev.get("label").and_then(Value::as_str).filter(|l| !l.is_empty()).map(str::to_string).unwrap_or_else(|| if name == "laptop" { "This PC".into() } else { name.clone() });
+                let label = dev.get("label").and_then(Value::as_str).filter(|l| !l.is_empty()).map(str::to_string).unwrap_or_else(|| {
+                    if name == "laptop" {
+                        "This PC".into()
+                    } else {
+                        name.clone()
+                    }
+                });
                 info["label"] = json!(label);
                 info["enabled"] = dev.get("enabled").cloned().unwrap_or(json!(true));
             }
         }
-        let targets: Vec<String> = s["outbox"].as_array().map(|a| a.iter().filter_map(Value::as_str).map(|k| k.split_once(':').map(|x| x.1).unwrap_or("").to_string()).collect()).unwrap_or_default();
+        let targets: Vec<String> = s["outbox"]
+            .as_array()
+            .map(|a| a.iter().filter_map(Value::as_str).map(|k| k.split_once(':').map(|x| x.1).unwrap_or("").to_string()).collect())
+            .unwrap_or_default();
         s["outbox_targets"] = json!(targets);
         s["paused_until"] = json!(*self.paused_until.lock().unwrap());
         s["version"] = json!(crate::VERSION);
@@ -212,7 +230,8 @@ impl Service {
             laptop.copy_file(&path, mime).map_err(|e| ServiceError::new(e, 501))?;
             return Ok(json!({"copied": true}));
         }
-        let text = self.hub.activity.get_text(id).filter(|t| !t.is_empty()).ok_or_else(|| ServiceError::new("that clip is no longer available to copy", 404))?;
+        let text =
+            self.hub.activity.get_text(id).filter(|t| !t.is_empty()).ok_or_else(|| ServiceError::new("that clip is no longer available to copy", 404))?;
         laptop.copy_text(&text).map_err(|e| ServiceError::new(e, 501))?;
         Ok(json!({"copied": true, "chars": text.chars().count()}))
     }
@@ -262,7 +281,9 @@ impl Service {
             .collect();
         let matched = out.len();
         let tail: Vec<&Map<String, Value>> = out.into_iter().rev().take(limit).collect::<Vec<_>>().into_iter().rev().collect();
-        Ok(json!({"entries": tail, "matched": matched, "total_lines": total, "folded_groups": entries.iter().filter(|e| e["count"].as_u64().unwrap_or(1) > 1).count(), "size": size}))
+        Ok(
+            json!({"entries": tail, "matched": matched, "total_lines": total, "folded_groups": entries.iter().filter(|e| e["count"].as_u64().unwrap_or(1) > 1).count(), "size": size}),
+        )
     }
 
     pub fn clear_logs(&self) -> Reply {
@@ -480,11 +501,19 @@ impl Service {
         out
     }
 
-    fn edit_devices(&self, new_name: Option<String>, group: Option<&str>, old_name: Option<&str>, removing: bool, mutate: impl FnOnce(&mut Vec<Value>) -> Result<(), ServiceError>) -> Reply {
+    fn edit_devices(
+        &self,
+        new_name: Option<String>,
+        group: Option<&str>,
+        old_name: Option<&str>,
+        removing: bool,
+        mutate: impl FnOnce(&mut Vec<Value>) -> Result<(), ServiceError>,
+    ) -> Reply {
         let _g = self.cfg_lock.lock().unwrap();
         let mut cfg = self.cfg_or_defaults();
         let mut devices = cfg.get("devices").and_then(Value::as_array).cloned().unwrap_or_default();
-        let mut domains: Vec<Map<String, Value>> = cfg.get("domains").and_then(Value::as_array).map(|a| a.iter().filter_map(|d| d.as_object().cloned()).collect()).unwrap_or_default();
+        let mut domains: Vec<Map<String, Value>> =
+            cfg.get("domains").and_then(Value::as_array).map(|a| a.iter().filter_map(|d| d.as_object().cloned()).collect()).unwrap_or_default();
         mutate(&mut devices)?;
         let members = |d: &Map<String, Value>| -> Vec<Value> { d.get("members").and_then(Value::as_array).cloned().unwrap_or_default() };
         if let (Some(old), Some(new)) = (old_name, new_name.as_deref()) {

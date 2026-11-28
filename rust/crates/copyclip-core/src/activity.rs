@@ -116,12 +116,7 @@ pub struct ActivityLog {
 
 impl ActivityLog {
     pub fn new(capacity: usize, previews: bool) -> Self {
-        ActivityLog {
-            capacity,
-            previews: AtomicBool::new(previews),
-            next_id: AtomicU64::new(1),
-            events: Mutex::new(VecDeque::with_capacity(capacity)),
-        }
+        ActivityLog { capacity, previews: AtomicBool::new(previews), next_id: AtomicU64::new(1), events: Mutex::new(VecDeque::with_capacity(capacity)) }
     }
 
     pub fn record(&self, a: RecordArgs) -> u64 {
@@ -256,13 +251,8 @@ mod tests {
     fn status_vectors() {
         let v: Value = serde_json::from_str(include_str!("../../../../tests/vectors/activity.json")).unwrap();
         for row in v["overall_status"].as_array().unwrap() {
-            let targets: Vec<Target> = row["statuses"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .enumerate()
-                .map(|(i, s)| Target::new(format!("n{i}"), s.as_str().unwrap()))
-                .collect();
+            let targets: Vec<Target> =
+                row["statuses"].as_array().unwrap().iter().enumerate().map(|(i, s)| Target::new(format!("n{i}"), s.as_str().unwrap())).collect();
             assert_eq!(overall_status(&targets, row["override"].as_str()), row["expected"].as_str().unwrap(), "{row}");
         }
         assert_eq!(v["preview_chars"], PREVIEW_CHARS);
@@ -283,7 +273,8 @@ mod tests {
     #[test]
     fn sensitive_rows_keep_nothing() {
         let log = ActivityLog::new(5, true);
-        let id = log.record(RecordArgs { kind: "text", origin: "phone", sensitive: true, fingerprint: "abc", text: Some("123456".into()), ..Default::default() });
+        let id =
+            log.record(RecordArgs { kind: "text", origin: "phone", sensitive: true, fingerprint: "abc", text: Some("123456".into()), ..Default::default() });
         let row = &log.list(1, 0, None, None, None, None)[0];
         assert_eq!(row["fingerprint"], "");
         assert!(row["preview"].is_null());

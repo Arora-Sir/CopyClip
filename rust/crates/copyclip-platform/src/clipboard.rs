@@ -451,7 +451,7 @@ mod tests {
     #[test]
     #[ignore]
     fn image_round_trip_keeps_png_bytes() {
-        let img = Bgra { pixels: vec![10, 20, 30, 255].repeat(16), width: 4, height: 4 };
+        let img = Bgra { pixels: [10, 20, 30, 255].repeat(16), width: 4, height: 4 };
         let png = image::png_from_bgra(&img, true);
         write_image(&png, "image/png", true).unwrap();
         let (data, mime) = read_image().unwrap().unwrap();

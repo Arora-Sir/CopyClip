@@ -105,14 +105,17 @@ pub fn value_repr(v: &serde_json::Value) -> String {
     use serde_json::Value;
     match v {
         Value::Null => "None".into(),
-        Value::Bool(b) => if *b { "True".into() } else { "False".into() },
+        Value::Bool(b) => {
+            if *b {
+                "True".into()
+            } else {
+                "False".into()
+            }
+        }
         Value::Number(n) => json_number(n),
         Value::String(s) => str_repr(s),
         Value::Array(items) => format!("[{}]", items.iter().map(value_repr).collect::<Vec<_>>().join(", ")),
-        Value::Object(map) => format!(
-            "{{{}}}",
-            map.iter().map(|(k, v)| format!("{}: {}", str_repr(k), value_repr(v))).collect::<Vec<_>>().join(", ")
-        ),
+        Value::Object(map) => format!("{{{}}}", map.iter().map(|(k, v)| format!("{}: {}", str_repr(k), value_repr(v))).collect::<Vec<_>>().join(", ")),
     }
 }
 
@@ -123,10 +126,22 @@ mod tests {
     #[test]
     fn g_matches_python() {
         for (x, want) in [
-            (1.0, "1"), (0.1, "0.1"), (3600.0, "3600"), (86400.0, "86400"), (65535.0, "65535"),
-            (50_000_000.0, "5e+07"), (1_073_741_824.0, "1.07374e+09"), (1_048_576.0, "1.04858e+06"),
-            (0.5, "0.5"), (120.0, "120"), (1024.0, "1024"), (999_999.5, "1e+06"), (0.0001, "0.0001"), (0.00001, "1e-05"),
-            (15.0, "15"), (2.5, "2.5"),
+            (1.0, "1"),
+            (0.1, "0.1"),
+            (3600.0, "3600"),
+            (86400.0, "86400"),
+            (65535.0, "65535"),
+            (50_000_000.0, "5e+07"),
+            (1_073_741_824.0, "1.07374e+09"),
+            (1_048_576.0, "1.04858e+06"),
+            (0.5, "0.5"),
+            (120.0, "120"),
+            (1024.0, "1024"),
+            (999_999.5, "1e+06"),
+            (0.0001, "0.0001"),
+            (0.00001, "1e-05"),
+            (15.0, "15"),
+            (2.5, "2.5"),
         ] {
             assert_eq!(g(x), want, "{x}");
         }

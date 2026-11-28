@@ -118,11 +118,8 @@ fn handle_stream(line: &str, r: &mut impl Read, peer: &str, hub: &Hub) -> String
         return "STREAM-FAIL reserved_name".into();
     }
     let (node, mime, sensitive) = (parts[1], parts[2], parts[3] == "1");
-    let (is_camera, sha, total) = if parts.len() == 6 {
-        (false, parts[4], parts[5])
-    } else {
-        (parts[4] == "1" || parts[4].eq_ignore_ascii_case("true"), parts[5], parts[6])
-    };
+    let (is_camera, sha, total) =
+        if parts.len() == 6 { (false, parts[4], parts[5]) } else { (parts[4] == "1" || parts[4].eq_ignore_ascii_case("true"), parts[5], parts[6]) };
     let Some(total) = proto::py_int(total) else { return "STREAM-FAIL bad_length".into() };
     let max = hub.policy.read().unwrap().max_image_bytes as i64;
     if total > max {

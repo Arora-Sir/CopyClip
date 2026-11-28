@@ -52,7 +52,14 @@ pub struct HubOptions {
 
 impl Default for HubOptions {
     fn default() -> Self {
-        HubOptions { adopt_on_connect: false, filter_previews: true, direct_password_sync: false, allow_recopy: true, tick_s: 2.0, preview_hold_s: PREVIEW_HOLD_S }
+        HubOptions {
+            adopt_on_connect: false,
+            filter_previews: true,
+            direct_password_sync: false,
+            allow_recopy: true,
+            tick_s: 2.0,
+            preview_hold_s: PREVIEW_HOLD_S,
+        }
     }
 }
 
@@ -654,7 +661,13 @@ impl Hub {
                 reason = "already on every device".into();
             }
         }
-        let kind = if payload.is_camera { "camera" } else if payload.is_image() { "image" } else { "text" };
+        let kind = if payload.is_camera {
+            "camera"
+        } else if payload.is_image() {
+            "image"
+        } else {
+            "text"
+        };
         if kind == "image" {
             let note = self.previews.lock().unwrap().notes.remove(&payload.origin).unwrap_or_default();
             reason = match (reason.is_empty(), note.is_empty()) {
@@ -728,7 +741,14 @@ impl Hub {
         satisfied
     }
 
-    fn deliver_to_node(&self, node: &Arc<dyn ClipboardNode>, payload: &ClipPayload, display: &str, queue_on_failure: bool, trace: Option<&mut Vec<Target>>) -> bool {
+    fn deliver_to_node(
+        &self,
+        node: &Arc<dyn ClipboardNode>,
+        payload: &ClipPayload,
+        display: &str,
+        queue_on_failure: bool,
+        trace: Option<&mut Vec<Target>>,
+    ) -> bool {
         let name = node.name().to_string();
         if self.is_device_paused(&name) {
             log::debug!(target: LOG, "skipping delivery to {name}; device is paused");
@@ -865,7 +885,11 @@ impl Hub {
                 mark("allow_non_text");
             }
             if has("denylist_regex") {
-                let pats: Vec<String> = cfg.get("denylist_regex").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default();
+                let pats: Vec<String> = cfg
+                    .get("denylist_regex")
+                    .and_then(Value::as_array)
+                    .map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect())
+                    .unwrap_or_default();
                 let _ = policy.set_denylist(&pats);
                 mark("denylist_regex");
             }
@@ -926,8 +950,13 @@ impl Hub {
             mark("camera_backup");
         }
         let storage_keys = [
-            "screenshot_backup_dir", "screenshot_backup_include_devices", "screenshot_device_subfolders",
-            "device_screenshot_paths", "screenshot_exclude_from_history", "camera_backup_dir", "camera_device_subfolders",
+            "screenshot_backup_dir",
+            "screenshot_backup_include_devices",
+            "screenshot_device_subfolders",
+            "device_screenshot_paths",
+            "screenshot_exclude_from_history",
+            "camera_backup_dir",
+            "camera_device_subfolders",
         ];
         let storage_changed: Vec<&str> = storage_keys.iter().copied().filter(|k| has(k)).collect();
         for k in &storage_changed {

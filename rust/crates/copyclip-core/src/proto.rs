@@ -249,13 +249,7 @@ impl DeviceLine {
                 let ts = py_int(parts[3]);
                 let char_len = if parts.len() > 5 { py_int(parts[5]) } else { Some(0) };
                 match (ts, char_len) {
-                    (Some(ts), Some(char_len)) => DeviceLine::Desc {
-                        mime: parts[1].into(),
-                        sensitive: parts[2] == "1",
-                        ts,
-                        sha256: parts[4].into(),
-                        char_len,
-                    },
+                    (Some(ts), Some(char_len)) => DeviceLine::Desc { mime: parts[1].into(), sensitive: parts[2] == "1", ts, sha256: parts[4].into(), char_len },
                     _ => DeviceLine::Malformed("DESC unparseable"),
                 }
             }
@@ -265,14 +259,9 @@ impl DeviceLine {
                     return DeviceLine::Malformed("CLIPB");
                 }
                 match (py_int(parts[5]), py_int(parts[6])) {
-                    (Some(size), Some(nchunks)) => DeviceLine::ClipBegin {
-                        id: parts[1].into(),
-                        mime: parts[2].into(),
-                        sensitive: parts[3] == "1",
-                        sha256: parts[4].into(),
-                        size,
-                        nchunks,
-                    },
+                    (Some(size), Some(nchunks)) => {
+                        DeviceLine::ClipBegin { id: parts[1].into(), mime: parts[2].into(), sensitive: parts[3] == "1", sha256: parts[4].into(), size, nchunks }
+                    }
                     _ => DeviceLine::Malformed("CLIPB unparseable"),
                 }
             }
@@ -313,14 +302,7 @@ pub fn set_line(p: &ClipPayload) -> String {
 
 pub fn descriptor_from(node: &str, line: &DeviceLine) -> Option<ClipDescriptor> {
     if let DeviceLine::Desc { mime, sensitive, ts, sha256, char_len } = line {
-        Some(ClipDescriptor {
-            node: node.into(),
-            mime: mime.clone(),
-            sha256: sha256.clone(),
-            ts: *ts,
-            sensitive: *sensitive,
-            char_len: *char_len,
-        })
+        Some(ClipDescriptor { node: node.into(), mime: mime.clone(), sha256: sha256.clone(), ts: *ts, sensitive: *sensitive, char_len: *char_len })
     } else {
         None
     }
@@ -370,17 +352,14 @@ mod tests {
     fn wire_vectors() {
         let v = vectors("wire");
         for case in v["outbound_text"].as_array().unwrap() {
-            let p = ClipPayload::from_text(case["text"].as_str().unwrap(), "laptop")
-                .with_sensitive(case["sensitive"].as_bool().unwrap());
+            let p = ClipPayload::from_text(case["text"].as_str().unwrap(), "laptop").with_sensitive(case["sensitive"].as_bool().unwrap());
             assert_eq!(set_line(&p), case["line"].as_str().unwrap());
         }
         for case in v["inbound"].as_array().unwrap() {
             let line = case["line"].as_str().unwrap();
             let parsed = DeviceLine::parse(line);
             let clip = match &parsed {
-                DeviceLine::Clip { mime, sensitive, b64 } => {
-                    ClipPayload::from_b64(b64, mime, "phone").ok().map(|p| p.with_sensitive(*sensitive))
-                }
+                DeviceLine::Clip { mime, sensitive, b64 } => ClipPayload::from_b64(b64, mime, "phone").ok().map(|p| p.with_sensitive(*sensitive)),
                 _ => None,
             };
             match (&case["clip"], clip) {

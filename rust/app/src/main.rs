@@ -20,7 +20,8 @@ use std::path::PathBuf;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-const USAGE: &str = "usage: copyclip [--config FILE] [--logs-dir DIR] [--instance NAME] [--headless] [--no-clipboard] [--replace] [--open-ui] [--log-level LEVEL] [--status]";
+const USAGE: &str =
+    "usage: copyclip [--config FILE] [--logs-dir DIR] [--instance NAME] [--headless] [--no-clipboard] [--replace] [--open-ui] [--log-level LEVEL] [--status]";
 
 fn data_dir() -> PathBuf {
     std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("CopyClip")
@@ -240,7 +241,13 @@ fn print_status(config: &std::path::Path) -> i32 {
     let mut bad = 0;
     if let Some(nodes) = status["nodes"].as_object() {
         for (name, info) in nodes.iter().filter(|(n, _)| *n != "laptop") {
-            let state = if info["paused"] == true { "paused" } else if info["available"] == true { "connected" } else { "UNREACHABLE" };
+            let state = if info["paused"] == true {
+                "paused"
+            } else if info["available"] == true {
+                "connected"
+            } else {
+                "UNREACHABLE"
+            };
             if state == "UNREACHABLE" {
                 bad += 1;
             }
@@ -249,5 +256,9 @@ fn print_status(config: &std::path::Path) -> i32 {
             println!("{name:<8}: {state}{locked}{err}");
         }
     }
-    if bad > 0 { 1 } else { 0 }
+    if bad > 0 {
+        1
+    } else {
+        0
+    }
 }

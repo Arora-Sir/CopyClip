@@ -21,14 +21,29 @@ pub const TRAY_CLICK_MODES: [&str; 2] = ["window", "flyout"];
 
 /// Keys Hub::reload_config can apply to a running daemon. Everything else needs a restart.
 pub const HOT_RELOADABLE: [&str; 23] = [
-    "allow_images", "max_chars", "max_image_bytes", "allow_sensitive", "sensitive_wipe_s",
-    "direct_password_sync", "allow_recopy", "adopt_on_connect", "allow_non_text", "filter_screenshot_previews",
-    "denylist_regex", "ack_timeout_s",
-    "screenshot_backup_dir", "screenshot_backup_include_devices",
-    "screenshot_device_subfolders", "device_screenshot_paths",
-    "screenshot_exclude_from_history", "camera_backup", "camera_backup_dir",
+    "allow_images",
+    "max_chars",
+    "max_image_bytes",
+    "allow_sensitive",
+    "sensitive_wipe_s",
+    "direct_password_sync",
+    "allow_recopy",
+    "adopt_on_connect",
+    "allow_non_text",
+    "filter_screenshot_previews",
+    "denylist_regex",
+    "ack_timeout_s",
+    "screenshot_backup_dir",
+    "screenshot_backup_include_devices",
+    "screenshot_device_subfolders",
+    "device_screenshot_paths",
+    "screenshot_exclude_from_history",
+    "camera_backup",
+    "camera_backup_dir",
     "camera_device_subfolders",
-    "autostart", "activity_previews", "tray_left_click",
+    "autostart",
+    "activity_previews",
+    "tray_left_click",
 ];
 
 pub fn is_hot_reloadable(key: &str) -> bool {
@@ -129,8 +144,7 @@ pub fn load_config(path: &Path, validate_values: bool) -> Result<Map<String, Val
         let text = std::fs::read(path).map_err(|e| ConfigError(vec![format!("cannot read {}: {e}", path.display())]))?;
         let text = String::from_utf8_lossy(&text);
         let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
-        let loaded: Value = serde_json::from_str(text)
-            .map_err(|e| ConfigError(vec![format!("{} is not valid JSON: {e}", basename(path))]))?;
+        let loaded: Value = serde_json::from_str(text).map_err(|e| ConfigError(vec![format!("{} is not valid JSON: {e}", basename(path))]))?;
         match loaded {
             Value::Object(m) => raw = m,
             _ => return Err(ConfigError(vec![format!("{} must hold a JSON object", basename(path))])),
@@ -153,8 +167,7 @@ pub fn save_config(path: &Path, cfg: &Map<String, Value>) -> Result<(), ConfigEr
         return Err(ConfigError(problems));
     }
     let text = to_python_json(&Value::Object(cfg.clone()));
-    crate::fsutil::write_atomic(path, ".config-", text.as_bytes())
-        .map_err(|e| ConfigError(vec![format!("cannot write {}: {e}", path.display())]))
+    crate::fsutil::write_atomic(path, ".config-", text.as_bytes()).map_err(|e| ConfigError(vec![format!("cannot write {}: {e}", path.display())]))
 }
 
 /// `json.dumps(value, indent=2)` with Python's default ensure_ascii, so saved files look the same from either build.
@@ -182,15 +195,33 @@ impl serde_json::ser::Formatter for AsciiPretty<'_> {
         }
         Ok(())
     }
-    fn begin_array<W: ?Sized + Write>(&mut self, w: &mut W) -> std::io::Result<()> { self.0.begin_array(w) }
-    fn end_array<W: ?Sized + Write>(&mut self, w: &mut W) -> std::io::Result<()> { self.0.end_array(w) }
-    fn begin_array_value<W: ?Sized + Write>(&mut self, w: &mut W, first: bool) -> std::io::Result<()> { self.0.begin_array_value(w, first) }
-    fn end_array_value<W: ?Sized + Write>(&mut self, w: &mut W) -> std::io::Result<()> { self.0.end_array_value(w) }
-    fn begin_object<W: ?Sized + Write>(&mut self, w: &mut W) -> std::io::Result<()> { self.0.begin_object(w) }
-    fn end_object<W: ?Sized + Write>(&mut self, w: &mut W) -> std::io::Result<()> { self.0.end_object(w) }
-    fn begin_object_key<W: ?Sized + Write>(&mut self, w: &mut W, first: bool) -> std::io::Result<()> { self.0.begin_object_key(w, first) }
-    fn begin_object_value<W: ?Sized + Write>(&mut self, w: &mut W) -> std::io::Result<()> { self.0.begin_object_value(w) }
-    fn end_object_value<W: ?Sized + Write>(&mut self, w: &mut W) -> std::io::Result<()> { self.0.end_object_value(w) }
+    fn begin_array<W: ?Sized + Write>(&mut self, w: &mut W) -> std::io::Result<()> {
+        self.0.begin_array(w)
+    }
+    fn end_array<W: ?Sized + Write>(&mut self, w: &mut W) -> std::io::Result<()> {
+        self.0.end_array(w)
+    }
+    fn begin_array_value<W: ?Sized + Write>(&mut self, w: &mut W, first: bool) -> std::io::Result<()> {
+        self.0.begin_array_value(w, first)
+    }
+    fn end_array_value<W: ?Sized + Write>(&mut self, w: &mut W) -> std::io::Result<()> {
+        self.0.end_array_value(w)
+    }
+    fn begin_object<W: ?Sized + Write>(&mut self, w: &mut W) -> std::io::Result<()> {
+        self.0.begin_object(w)
+    }
+    fn end_object<W: ?Sized + Write>(&mut self, w: &mut W) -> std::io::Result<()> {
+        self.0.end_object(w)
+    }
+    fn begin_object_key<W: ?Sized + Write>(&mut self, w: &mut W, first: bool) -> std::io::Result<()> {
+        self.0.begin_object_key(w, first)
+    }
+    fn begin_object_value<W: ?Sized + Write>(&mut self, w: &mut W) -> std::io::Result<()> {
+        self.0.begin_object_value(w)
+    }
+    fn end_object_value<W: ?Sized + Write>(&mut self, w: &mut W) -> std::io::Result<()> {
+        self.0.end_object_value(w)
+    }
 }
 
 // ------------------------------------------------------------------ validation
@@ -212,12 +243,7 @@ fn num(cfg: &Map<String, Value>, key: &str, lo: f64, hi: f64, problems: &mut Vec
     let Some(Value::Number(n)) = v else { return };
     let x = n.as_f64().unwrap_or(f64::NAN);
     if !(lo <= x && x <= hi) {
-        problems.push(format!(
-            "{key} must be between {} and {} (got {})",
-            pyfmt::g(lo),
-            pyfmt::g(hi),
-            pyfmt::json_number(n)
-        ));
+        problems.push(format!("{key} must be between {} and {} (got {})", pyfmt::g(lo), pyfmt::g(hi), pyfmt::json_number(n)));
     }
 }
 
@@ -229,10 +255,20 @@ pub fn valid_name(name: &str) -> bool {
 pub fn validate(cfg: &Map<String, Value>) -> Vec<String> {
     let mut p = Vec::new();
     for key in [
-        "allow_non_text", "allow_images", "allow_sensitive", "direct_password_sync",
-        "screenshot_backup_include_devices", "screenshot_device_subfolders",
-        "screenshot_exclude_from_history", "camera_backup", "camera_device_subfolders",
-        "allow_recopy", "adopt_on_connect", "autostart", "activity_previews", "filter_screenshot_previews",
+        "allow_non_text",
+        "allow_images",
+        "allow_sensitive",
+        "direct_password_sync",
+        "screenshot_backup_include_devices",
+        "screenshot_device_subfolders",
+        "screenshot_exclude_from_history",
+        "camera_backup",
+        "camera_device_subfolders",
+        "allow_recopy",
+        "adopt_on_connect",
+        "autostart",
+        "activity_previews",
+        "filter_screenshot_previews",
     ] {
         if !matches!(cfg.get(key), Some(Value::Bool(_))) {
             p.push(format!("{key} must be true or false"));
@@ -537,11 +573,7 @@ impl Settings {
             .unwrap_or_default()
     }
     pub fn denylist(&self) -> Vec<String> {
-        self.raw
-            .get("denylist_regex")
-            .and_then(Value::as_array)
-            .map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect())
-            .unwrap_or_default()
+        self.raw.get("denylist_regex").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default()
     }
 }
 

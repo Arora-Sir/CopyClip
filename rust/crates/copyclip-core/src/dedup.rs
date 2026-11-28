@@ -94,9 +94,7 @@ impl RecentClips {
 
     pub fn is_recopy_at(&self, sha: &str, node: &str, min_interval_s: f64, at: f64) -> bool {
         let map = self.entries.lock().unwrap();
-        map.get(sha)
-            .map(|e| (e.origin == node || e.delivered_to.contains(node)) && at - e.last_seen >= min_interval_s)
-            .unwrap_or(false)
+        map.get(sha).map(|e| (e.origin == node || e.delivered_to.contains(node)) && at - e.last_seen >= min_interval_s).unwrap_or(false)
     }
 
     /// Forget every holder except `source`, so the others receive the clip again.

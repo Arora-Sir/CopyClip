@@ -222,7 +222,12 @@ fn handle(ctx: &Ctx, mut req: Request) {
             let len = data.len();
             let head = method == Method::Head;
             let mut resp = Response::from_data(if head { Vec::new() } else { data });
-            for h in [hdr("Content-Type", mime), hdr("Cache-Control", "private, max-age=300"), hdr("X-Content-Type-Options", "nosniff"), hdr("Content-Security-Policy", CSP)] {
+            for h in [
+                hdr("Content-Type", mime),
+                hdr("Cache-Control", "private, max-age=300"),
+                hdr("X-Content-Type-Options", "nosniff"),
+                hdr("Content-Security-Policy", CSP),
+            ] {
                 resp.add_header(h);
             }
             if head {
@@ -244,12 +249,8 @@ fn authed(ctx: &Ctx, req: &Request, mutating: bool) -> bool {
     if !h.is_empty() && ct_eq(h.as_bytes(), ctx.token.as_bytes()) {
         return true;
     }
-    let cookie = header(req, "Cookie")
-        .split(';')
-        .filter_map(|p| p.trim().split_once('='))
-        .find(|(k, _)| *k == COOKIE)
-        .map(|(_, v)| v.to_string())
-        .unwrap_or_default();
+    let cookie =
+        header(req, "Cookie").split(';').filter_map(|p| p.trim().split_once('=')).find(|(k, _)| *k == COOKIE).map(|(_, v)| v.to_string()).unwrap_or_default();
     if cookie.is_empty() || !ct_eq(cookie.as_bytes(), ctx.token.as_bytes()) {
         return false;
     }
@@ -281,7 +282,13 @@ fn route(ctx: &Ctx, method: &Method, path: &str, q: &Map<String, Value>, body: &
             }
             match path {
                 "/api/status" => ok(Ok(s.status())),
-                "/api/activity" => ok(s.activity(int_param(q, "limit", 100, 1, 500) as usize, int_param(q, "after", 0, 0, 1_000_000_000_000) as u64, qs("kind"), qs("status"), qs("q"))),
+                "/api/activity" => ok(s.activity(
+                    int_param(q, "limit", 100, 1, 500) as usize,
+                    int_param(q, "after", 0, 0, 1_000_000_000_000) as u64,
+                    qs("kind"),
+                    qs("status"),
+                    qs("q"),
+                )),
                 "/api/logs" => ok(s.logs(qs("level").unwrap_or("ALL"), qs("device"), qs("q"), int_param(q, "limit", 400, 1, 2000) as usize)),
                 "/api/config" => ok(s.get_config()),
                 "/api/key" => ok(s.key_info(qs("reveal") == Some("1"))),
