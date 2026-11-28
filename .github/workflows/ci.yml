@@ -84,7 +84,7 @@ jobs:
         run: cargo build -p copyclip --locked
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.3"
       # NOTE: The harness starts the daemon with the repo root as its working folder, so the exe path must be absolute.
       - name: Black-box tier against the Rust daemon
         shell: pwsh
