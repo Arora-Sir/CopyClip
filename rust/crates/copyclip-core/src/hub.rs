@@ -28,8 +28,9 @@ const LOG: &str = "copyclip.hub";
 /// Seconds an image must stay unchanged before announcing it again counts as a re-copy.
 pub const IMAGE_RECOPY_GUARD_S: f64 = 15.0;
 pub const TEXT_RECOPY_GUARD_S: f64 = 0.3;
-/// After a reconnect, the device's first report within this window is the catch-up read of what it already held, never a re-copy (F-1).
-/// NOTE: Live runs saw that report 1 to 3 s after the reconnect, behind the outbox drain, so 10 s leaves margin without hiding a real re-copy for long.
+/// For this long after a reconnect or an unlock, no report from that device counts as a re-copy (BUG-027).
+/// NOTE: Live logs showed the catch-up read 1 to 3 s after a reconnect, sometimes reported twice, and a locked phone re-reporting its clip about 4 s after unlock.
+/// NOTE: A deliberate re-copy inside that window is rare, and missing one only skips a refresh of a clip every node already holds.
 pub const RECONNECT_CATCHUP_S: f64 = 10.0;
 /// A second image of the same size from the same device within this window, whose size differs by less than the tolerance, is a re-save.
 pub const RESAVE_WINDOW_S: f64 = 4.0;
@@ -95,6 +96,13 @@ struct RouteState {
     catchup_until: HashMap<String, f64>,
     last_stamp_node: Option<String>,
     last_stamp_time: f64,
+}
+
+impl RouteState {
+    /// True while `name` is inside its catch-up window after a reconnect or an unlock.
+    fn in_catchup(&self, name: &str) -> bool {
+        self.catchup_until.get(name).is_some_and(|until| *until > now())
+    }
 }
 
 #[derive(Default)]
@@ -357,15 +365,15 @@ impl Hub {
     pub fn on_descriptor(&self, desc: &ClipDescriptor) {
         let allow_recopy = self.options().allow_recopy;
         let node = {
-            let mut route = self.route.lock().unwrap();
+            let route = self.route.lock().unwrap();
             let known = self.dedup.known(&desc.sha256);
             for d in &self.domains {
                 d.note_observed(&desc.sha256, &desc.node);
             }
             if known {
                 let guard = if desc.is_image() { IMAGE_RECOPY_GUARD_S } else { TEXT_RECOPY_GUARD_S };
-                // The first announcement after a reconnect is the catch-up read of a clip the device already held (F-1).
-                let catching_up = route.catchup_until.remove(&desc.node).is_some_and(|until| until > now());
+                // Announcements right after a reconnect or an unlock are catch-up reads of a clip the device already held (BUG-027).
+                let catching_up = route.in_catchup(&desc.node);
                 if !catching_up && allow_recopy && self.dedup.is_recopy(&desc.sha256, &desc.node, guard) {
                     log::info!(target: LOG, "[{}] re-copied {}; re-fetching body to update clipboard", desc.node, desc.short());
                     self.dedup.prepare_for_redelivery(&desc.sha256, &desc.node);
@@ -435,10 +443,10 @@ impl Hub {
         let sha = payload.sha256().to_string();
         let source = payload.origin.clone();
         let guard = if payload.is_image() { IMAGE_RECOPY_GUARD_S } else { TEXT_RECOPY_GUARD_S };
-        // The first report after a reconnect is the catch-up read of what the device already held (F-1).
-        let catching_up = st.catchup_until.remove(&source).is_some_and(|until| until > now());
+        // Reports right after a reconnect or an unlock are catch-up reads of what the device already held (BUG-027).
+        let catching_up = st.in_catchup(&source);
         if catching_up {
-            log::debug!(target: LOG, "[{source}] first report after reconnect; not treated as a re-copy");
+            log::debug!(target: LOG, "[{source}] report inside the catch-up window; not treated as a re-copy");
         } else if opts.allow_recopy && self.dedup.is_recopy(&sha, &source, guard) {
             log::info!(target: LOG, "[{source}] local re-copy of {}; refreshing mesh", payload.short());
             self.dedup.prepare_for_redelivery(&sha, &source);
@@ -852,6 +860,14 @@ impl Hub {
     pub fn on_node_unlocked(&self, name: &str, locked: bool) {
         if locked {
             return;
+        }
+        // An unlocked phone re-reports the clip it held while locked, which is not a re-copy either.
+        // NOTE: Lock events reach the hub through the router thread, the same thread that routes clips, so taking the route lock here cannot deadlock.
+        {
+            let mut st = self.route.lock().unwrap();
+            if st.baselined.contains(name) {
+                st.catchup_until.insert(name.to_string(), now() + RECONNECT_CATCHUP_S);
+            }
         }
         for d in &self.domains {
             if d.contains(name) {

@@ -207,14 +207,53 @@ fn new_clip_copied_while_away_still_applies() {
     assert_eq!(s.laptop.texts(), vec!["copied while away"]);
 }
 
+/// End the catch-up window now instead of sleeping through RECONNECT_CATCHUP_S.
+fn end_catchup(s: &Setup, name: &str) {
+    s.hub.route.lock().unwrap().catchup_until.insert(name.to_string(), 0.0);
+}
+
 #[test]
-fn real_recopy_after_the_catch_up_read_still_refreshes() {
+fn real_recopy_after_the_catch_up_window_still_refreshes() {
+    let s = reconnect_setup();
+    s.hub.on_node_connected("phone");
+    s.hub.on_clip(text("older text", "phone"), false);
+    std::thread::sleep(Duration::from_millis(350));
+    end_catchup(&s, "phone");
+    s.hub.on_clip(text("older text", "phone"), false);
+    assert_eq!(s.laptop.texts(), vec!["older text"]);
+}
+
+#[test]
+fn a_second_report_inside_the_window_is_not_pushed_back() {
+    // Live 2026-11-29 16:00: the catch-up read arrived twice, 3 s apart.
     let s = reconnect_setup();
     s.hub.on_node_connected("phone");
     s.hub.on_clip(text("older text", "phone"), false);
     std::thread::sleep(Duration::from_millis(350));
     s.hub.on_clip(text("older text", "phone"), false);
-    assert_eq!(s.laptop.texts(), vec!["older text"]);
+    assert!(s.laptop.texts().is_empty());
+}
+
+#[test]
+fn a_new_clip_then_its_duplicate_report_syncs_once() {
+    // Live 2026-11-29 13:12: a clip copied while away, reported twice within a second.
+    let s = reconnect_setup();
+    s.hub.on_node_connected("phone");
+    s.hub.on_clip(text("copied while away", "phone"), false);
+    std::thread::sleep(Duration::from_millis(350));
+    s.hub.on_clip(text("copied while away", "phone"), false);
+    assert_eq!(s.laptop.texts(), vec!["copied while away"]);
+}
+
+#[test]
+fn report_after_unlock_of_a_held_clip_is_not_pushed_back() {
+    // Live 2026-11-28 11:38: the phone reconnected locked and re-reported its clip 4 s after unlock, 26 s after the reconnect.
+    let s = reconnect_setup();
+    s.hub.on_node_connected("phone");
+    end_catchup(&s, "phone");
+    s.hub.on_node_unlocked("phone", false);
+    s.hub.on_clip(text("older text", "phone"), false);
+    assert!(s.laptop.texts().is_empty());
 }
 
 #[test]
