@@ -42,8 +42,9 @@ log = logging.getLogger("copyclip.hub")
 
 #: Seconds an image must stay unchanged before announcing it again counts as a re-copy.
 IMAGE_RECOPY_GUARD_S = 15.0
-#: After a reconnect, the device's first report within this window is the catch-up read of what it already held, never a re-copy (F-1).
-#: NOTE: Live runs saw that report 1 to 3 s after the reconnect, behind the outbox drain, so 10 s leaves margin without hiding a real re-copy for long.
+#: For this long after a reconnect or an unlock, no report from that device counts as a re-copy (BUG-027).
+#: NOTE: Live logs showed the catch-up read 1 to 3 s after a reconnect, sometimes reported twice, and a locked phone re-reporting its clip about 4 s after unlock.
+#: NOTE: A deliberate re-copy inside that window is rare, and missing one only skips a refresh of a clip every node already holds.
 RECONNECT_CATCHUP_S = 10.0
 #: A second image of the same size from the same device within this window, whose size differs by
 #: under this fraction, is a re-save of the first.
@@ -297,8 +298,8 @@ class Hub:
             if known:
                 # Images use a long guard: a device echoing the same image right after we read it
                 # (Samsung bumps the clip stamp) is not a person copying it again.
-                # The first announcement after a reconnect is the catch-up read of a clip the device already held (F-1).
-                catching_up = self._catchup_until.pop(desc.node, 0.0) > time.time()
+                # Announcements right after a reconnect or an unlock are catch-up reads of a clip the device already held (BUG-027).
+                catching_up = self._in_catchup(desc.node)
                 if not catching_up and self.allow_recopy and self.dedup.is_recopy(
                         desc.sha256, desc.node, min_interval_s=IMAGE_RECOPY_GUARD_S if desc.is_image else 0.3):
                     log.info("[%s] re-copied %s; re-fetching body to update clipboard",
@@ -359,10 +360,10 @@ class Hub:
             sha = payload.sha256
             source = payload.origin
 
-            # The first report after a reconnect is the catch-up read of what the device already held (F-1).
-            catching_up = self._catchup_until.pop(source, 0.0) > time.time()
+            # Reports right after a reconnect or an unlock are catch-up reads of what the device already held (BUG-027).
+            catching_up = self._in_catchup(source)
             if catching_up:
-                log.debug("[%s] first report after reconnect; not treated as a re-copy", source)
+                log.debug("[%s] report inside the catch-up window; not treated as a re-copy", source)
             elif self.allow_recopy and self.dedup.is_recopy(
                     sha, source, min_interval_s=IMAGE_RECOPY_GUARD_S if payload.is_image else 0.3):
                 log.info("[%s] local re-copy of %s; refreshing mesh", source, payload.short)
@@ -756,8 +757,17 @@ class Hub:
         node.request_refresh()
         self._drain_outbox()
 
+    def _in_catchup(self, name: str) -> bool:
+        """True while `name` is inside its catch-up window. Expired entries stay (one per device), so a concurrent unlock can never lose its new deadline."""
+        return self._catchup_until.get(name, 0.0) > time.time()
+
     def on_node_unlocked(self, node: ClipboardNode, locked: bool) -> None:
         if not locked:
+            # An unlocked phone re-reports the clip it held while locked, which is not a re-copy either.
+            # NOTE: Lock changes arrive on the device's reader thread, which must never wait for the route lock (the hub may hold it while waiting for that device's ACK).
+            # NOTE: A single dict assignment is atomic under the GIL, so no lock is needed here.
+            if node.name in self._baselined:
+                self._catchup_until[node.name] = time.time() + RECONNECT_CATCHUP_S
             for domain in self.domains:
                 if domain.contains(node.name):
                     try:

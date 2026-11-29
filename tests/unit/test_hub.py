@@ -210,12 +210,37 @@ class ReconnectRecopyTests(HubBase):
         self.hub.on_clip(ClipPayload.from_text("copied while away", "phone"))
         self.assertEqual([p.text for p in self.n["laptop"].writes], ["copied while away"])
 
-    def test_real_recopy_after_the_catch_up_read_still_refreshes(self):
+    def test_real_recopy_after_the_catch_up_window_still_refreshes(self):
         self.hub.on_node_connected(self.n["phone"])
         self.hub.on_clip(ClipPayload.from_text("older text", "phone"))
-        self.clock.advance(2)
+        self.clock.advance(11)
         self.hub.on_clip(ClipPayload.from_text("older text", "phone"))
         self.assertEqual([p.text for p in self.n["laptop"].writes], ["older text"])
+
+    def test_a_second_report_inside_the_window_is_not_pushed_back(self):
+        # Live 2026-11-29 16:00: the catch-up read arrived twice, 3 s apart.
+        self.hub.on_node_connected(self.n["phone"])
+        self.hub.on_clip(ClipPayload.from_text("older text", "phone"))
+        self.clock.advance(3)
+        self.hub.on_clip(ClipPayload.from_text("older text", "phone"))
+        self.assertEqual(self.n["laptop"].writes, [])
+
+    def test_a_new_clip_then_its_duplicate_report_syncs_once(self):
+        # Live 2026-11-29 13:12: a clip copied while away, reported twice within a second.
+        self.hub.on_node_connected(self.n["phone"])
+        self.hub.on_clip(ClipPayload.from_text("copied while away", "phone"))
+        self.clock.advance(1)
+        self.hub.on_clip(ClipPayload.from_text("copied while away", "phone"))
+        self.assertEqual([p.text for p in self.n["laptop"].writes], ["copied while away"])
+
+    def test_report_after_unlock_of_a_held_clip_is_not_pushed_back(self):
+        # Live 2026-11-28 11:38: the phone reconnected locked and re-reported its clip 4 s after unlock, 26 s after the reconnect.
+        self.hub.on_node_connected(self.n["phone"])
+        self.clock.advance(22)
+        self.hub.on_node_unlocked(self.n["phone"], False)
+        self.clock.advance(4)
+        self.hub.on_clip(ClipPayload.from_text("older text", "phone"))
+        self.assertEqual(self.n["laptop"].writes, [])
 
     def test_recopy_long_after_a_reconnect_with_no_report_still_refreshes(self):
         self.hub.on_node_connected(self.n["phone"])
