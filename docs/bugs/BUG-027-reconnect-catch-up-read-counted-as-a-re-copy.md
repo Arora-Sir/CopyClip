@@ -1,7 +1,7 @@
 # BUG-027: The clip a device re-reports after a reconnect was treated as a fresh re-copy
 
 ## Status
-FIXED IN CODE with unit tests on 2026-11-27 and deployed that day. The live log count over the next two days showed the first fix was too narrow, so it was widened on 2026-11-29 (second fix below). **OPEN until a day of logs after the second fix shows no re-copy right after a reconnect or an unlock.**
+**FIXED**, confirmed in real use on 2026-12-04. The first fix (2026-11-27) was too narrow, so it was widened on 2026-11-29 (second fix below) and deployed on 2026-12-03. The logs since that deploy show no re-copy after a reconnect or an unlock (see "Live result of the second fix").
 
 ## Severity
 Medium. A newer clip on the laptop (or on another device) could be replaced by an older one without anyone copying anything.
@@ -31,6 +31,8 @@ The window is no longer consumed by the first report. For `RECONNECT_CATCHUP_S` 
 - `tests/unit/test_hub.py` `ReconnectRecopyTests`: the reconnect report of a held clip is not pushed back, the descriptor of a held clip fetches nothing, a clip copied while away still applies, a real re-copy after the window still refreshes, a re-copy 60 s after a reconnect with no report still refreshes. Three cases from the live log were added with the second fix: a second report inside the window is not pushed back, a new clip and its duplicate report sync once, and a report after unlock is not pushed back. Those three fail on the first fix.
 - `rust/crates/copyclip-core/src/hub/tests.rs` on `feat/rust-hub`: the same rules.
 
-## Open points
+## Live result of the second fix (2026-12-03 00:00 to 2026-12-04 21:54)
+11 reconnects and 52 unlocks, none followed within 11 log lines by a re-copy of the same device, and no "local re-copy" line at all in the window. Before any fix the same count was 101 of 929 reconnects, after the first fix 3 of 133.
+
+## Known limit
 - A deliberate re-copy within 10 s of a reconnect or an unlock is not refreshed. The clip is already on every node in that case, so nothing is lost.
-- Re-run the log count (reconnect or unlock followed within 11 lines by a re-copy of the same device) after a day of use with the second fix. Zero closes this bug.
