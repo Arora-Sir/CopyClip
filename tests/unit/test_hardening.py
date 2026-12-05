@@ -17,6 +17,35 @@ from transports import TransportError
 from transports.adb_transport import AdbTransport
 
 
+class DexModeTests(unittest.TestCase):
+    """adb push leaves the dex world writable (0666) in a traversable /data/local/tmp, so the hub tightens it to 0644."""
+
+    def run_push(self, remote_size: str) -> list[str]:
+        with tempfile.NamedTemporaryFile(suffix=".dex", delete=False) as f:
+            f.write(b"x" * 10)
+        self.addCleanup(os.unlink, f.name)
+        t = AdbTransport("10.0.0.1:5555", f.name, adb="adb", connect_timeout=1)
+        calls: list[str] = []
+
+        def fake_adb(*args, **kw):
+            calls.append(" ".join(args))
+            out = remote_size if args[0] == "shell" and "stat" in args[1] else ""
+            return subprocess.CompletedProcess(args, 0, stdout=out, stderr="")
+        with mock.patch.object(t, "_adb", side_effect=fake_adb):
+            t._push_dex()
+        return calls
+
+    def test_up_to_date_dex_is_tightened_without_an_extra_call(self):
+        calls = self.run_push("10")
+        self.assertEqual(len(calls), 1)
+        self.assertIn("chmod 644 /data/local/tmp/clipbridge.dex", calls[0])
+
+    def test_pushed_dex_is_tightened_after_the_push(self):
+        calls = self.run_push("9")
+        push = next(i for i, c in enumerate(calls) if c.startswith("push "))
+        self.assertTrue(any("chmod 644 /data/local/tmp/clipbridge.dex" in c for c in calls[push + 1:]))
+
+
 class AdbTimeoutTests(unittest.TestCase):
     def transport(self):
         return AdbTransport("10.0.0.1:5555", "missing.dex", adb="adb", connect_timeout=1)
