@@ -43,7 +43,7 @@ class PushTests(unittest.TestCase):
         c.frame(f"PUSH dev2 text/plain 0 {b64(text)}")
         self.assertEqual(c.reply(), "PUSH-OK")
         c.close()
-        line = self.t.dev1.expect("SET ")
+        line = self.t.dev1.expect(f"SET {b64(text)}")
         self.assertEqual(line, f"SET {b64(text)}")
         ev = wait_until(lambda: next((e for e in self.t.activity() if e.get("preview") == text), None))
         self.assertEqual(ev["origin"], "dev2")

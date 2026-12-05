@@ -1,0 +1,36 @@
+[workspace]
+resolver = "2"
+members = ["crates/copyclip-core", "crates/copyclip-platform", "app"]
+
+[workspace.package]
+version = "4.0.0-alpha.1"
+edition = "2021"
+license = "Apache-2.0"
+rust-version = "1.85"
+repository = "https://github.com/Arora-Sir/CopyClip"
+
+[workspace.dependencies]
+copyclip-core = { path = "crates/copyclip-core" }
+copyclip-platform = { path = "crates/copyclip-platform" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+hmac = "0.12"
+base64 = "0.22"
+fancy-regex = "0.14"
+regex = "1"
+log = { version = "0.4", features = ["std"] }
+getrandom = "0.2"
+thiserror = "2"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+flate2 = "1"
+crc32fast = "1"
+tiny_http = "0.12"
+windows = "0.61"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "unwind"
+strip = "debuginfo"

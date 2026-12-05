@@ -56,6 +56,10 @@ body::before {
   content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
   background: radial-gradient(900px 520px at 8% -8%, var(--glow), transparent 70%);
 }
+/* Hosted in the CopyClip window on Windows 11: the Mica backdrop shows through, so the page drops its own base colour. */
+:root[data-host="tauri"] body { background: transparent; }
+:root[data-host="tauri"] body::before { display: none; }
+:root[data-host="tauri"] .main { background: color-mix(in srgb, var(--pane) 86%, transparent); }
 ::selection { background: color-mix(in srgb, var(--acc) 35%, transparent); }
 .skip { position: absolute; left: -999px; top: 0; background: var(--acc); color: var(--acc-t); padding: 8px 12px; z-index: 60; border-radius: 6px; }
 .skip:focus { left: 8px; top: 8px; }

@@ -1,0 +1,112 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  release:
+    # NOTE: Only a tag pushed to this repository builds a release, never a fork or a pull request.
+    if: github.repository == 'Arora-Sir/CopyClip' && github.ref_type == 'tag'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    # NOTE: Add a required reviewer to the release environment in the repository settings so each release waits for the owner's approval.
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Tag commit must be on main
+        run: |
+          git fetch origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "Tag $GITHUB_REF_NAME is not on main"; exit 1; }
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.3"
+
+      - name: Check the tag against the code
+        run: |
+          VERSION=$(python -c "import tomllib; print(tomllib.load(open('rust/Cargo.toml', 'rb'))['workspace']['package']['version'])")
+          CONF=$(python -c "import json; print(json.load(open('rust/app/tauri.conf.json', encoding='utf-8'))['version'])")
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          [ "$GITHUB_REF_NAME" = "v$VERSION" ] || { echo "Tag $GITHUB_REF_NAME does not match version $VERSION in rust/Cargo.toml"; exit 1; }
+          [ "$CONF" = "$VERSION" ] || { echo "rust/app/tauri.conf.json says $CONF, rust/Cargo.toml says $VERSION"; exit 1; }
+          test -f ".github/release-notes/$VERSION.md" || { echo "Missing .github/release-notes/$VERSION.md"; exit 1; }
+
+      - name: Privacy scan of tracked files
+        run: python tools/privacy_scan.py
+
+      - name: Unit tier
+        run: python tools/run_tests.py
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Build the on-device helper
+        shell: pwsh
+        run: ./android/build_dex.ps1
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust -> target
+
+      - name: Rust tests
+        working-directory: rust
+        run: cargo test --workspace --locked
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12
+
+      # NOTE: The CLI is pinned to the same 2.11.5 as the tauri crate in rust/Cargo.lock.
+      - name: Build the installer
+        working-directory: rust/app
+        run: pnpm dlx @tauri-apps/cli@2.11.5 build --bundles nsis
+
+      # NOTE: The harness starts the daemon with the repo root as its working folder, so the exe path must be absolute.
+      - name: Black-box tier against the release exe
+        shell: pwsh
+        run: python tools/run_tests.py --blackbox "$env:GITHUB_WORKSPACE\rust\target\release\CopyClip.exe"
+
+      - name: Collect the assets
+        run: |
+          SRC="rust/target/release/bundle/nsis/CopyClip_${VERSION}_x64-setup.exe"
+          test -f "$SRC" || { echo "Installer not found at $SRC"; ls rust/target/release/bundle/nsis/; exit 1; }
+          cp "$SRC" "CopyClip_${VERSION}_x64-setup.exe"
+          sha256sum "CopyClip_${VERSION}_x64-setup.exe" > "CopyClip_${VERSION}_x64-setup.exe.sha256"
+          cp bin/clipbridge.dex clipbridge.dex
+          sha256sum clipbridge.dex > clipbridge.dex.sha256
+          cat ./*.sha256
+
+      # NOTE: The installer is not code signed yet, so Windows SmartScreen warns on first run. docs/RELEASING.md covers adding a certificate.
+      - name: Create the draft pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" --draft --prerelease --verify-tag \
+            --title "CopyClip v$VERSION" \
+            --notes-file ".github/release-notes/$VERSION.md" \
+            "CopyClip_${VERSION}_x64-setup.exe" "CopyClip_${VERSION}_x64-setup.exe.sha256" \
+            clipbridge.dex clipbridge.dex.sha256

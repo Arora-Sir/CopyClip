@@ -84,4 +84,4 @@ These live in `android/ClipBridge.java` and do not change with the hub: the Andr
 - BUG-021, CRLF and LF hash differently. Low, no bounce measured.
 - Which process holds the clipboard during the 1418 errors is unknown.
 - Error 5 during writes is treated as transient without a measured cause.
-- ClipBridge writes the CONF it receives, including `key_hex`, to `/data/local/tmp/copyclip_conf.json` and makes it world readable. Whether SELinux lets an ordinary app read that path on Android 10 to 17 is not measured. Found 2026-11-25 while writing this file, tracked as a follow-up.
+- ClipBridge writes the CONF it receives, including `key_hex`, to `/data/local/tmp/copyclip_conf.json`. It was 0666 until 2026-11-27 and is now 0600 for the shell user (written through a locked temp file), so ordinary apps cannot read or rewrite the key. A fresh companion app install no longer picks the key up from it. The Rust hub needs no change for this, because the device writes the file.

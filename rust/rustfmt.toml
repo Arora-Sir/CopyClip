@@ -1,0 +1,3 @@
+# Matches the existing single-line style. Comments are never rewrapped (wrap_comments stays off).
+max_width = 160
+use_small_heuristics = "Max"
