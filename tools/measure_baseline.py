@@ -24,7 +24,6 @@ kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 psapi = ctypes.WinDLL("psapi", use_last_error=True)
 
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
-PROCESS_VM_READ = 0x0010
 TH32CS_SNAPPROCESS = 0x2
 
 
@@ -84,7 +83,7 @@ def process_tree(root_pid: int) -> dict[int, str]:
 
 def sample(pid: int) -> tuple[int, int, int] | None:
     """(private bytes, working set, CPU 100 ns units) for one process, or None when it is gone."""
-    h = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, False, pid)
+    h = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
     if not h:
         return None
     try:
