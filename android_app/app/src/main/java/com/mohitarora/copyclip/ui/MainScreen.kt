@@ -21,16 +21,22 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.mohitarora.copyclip.service.SyncState
 import com.mohitarora.copyclip.ui.theme.StatusConnected
@@ -64,6 +70,7 @@ fun MainScreen(
     onToggleAutoSync: (Boolean) -> Unit,
     onGrantShizuku: () -> Unit,
     onSendClip: () -> Unit,
+    onSaveManualKey: (keyHex: String, host: String) -> Boolean,
 ) {
     Scaffold(
         topBar = {
@@ -88,6 +95,7 @@ fun MainScreen(
             DeviceStatusCard(state, deviceName, hubHost, onToggleAutoSync)
             ShizukuCard(state, onGrantShizuku)
             SendClipCard(onSendClip)
+            ManualKeyCard(state.isProvisioned, hubHost, onSaveManualKey)
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -229,6 +237,76 @@ private fun SendClipCard(onSendClip: () -> Unit) {
             Button(onClick = onSendClip, modifier = Modifier.fillMaxWidth()) {
                 Text("Send Clip Now")
             }
+        }
+    }
+}
+
+/** Manual fallback for when the hub's conf file cannot be read, for example without Shizuku. */
+@Composable
+private fun ManualKeyCard(
+    isProvisioned: Boolean,
+    hubHost: String,
+    onSave: (keyHex: String, host: String) -> Boolean,
+) {
+    var keyHex by remember { mutableStateOf("") }
+    var host by remember { mutableStateOf(hubHost) }
+    var message by remember { mutableStateOf<String?>(null) }
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(20.dp)) {
+            Text(
+                "Manual key",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                if (isProvisioned) "A key is set. Paste a new one only if the laptop's key changed."
+                else "Paste the laptop's copyclip.key text if this device did not receive it automatically.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+            )
+            OutlinedTextField(
+                value = keyHex,
+                onValueChange = { keyHex = it; message = null },
+                label = { Text("Key") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = host,
+                onValueChange = { host = it; message = null },
+                label = { Text("Laptop host") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+            )
+            message?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+            Button(
+                onClick = {
+                    if (onSave(keyHex, host)) {
+                        keyHex = ""
+                        message = "Saved"
+                    } else {
+                        message = "The key must be at least 32 characters"
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp),
+            ) { Text("Save key") }
         }
     }
 }

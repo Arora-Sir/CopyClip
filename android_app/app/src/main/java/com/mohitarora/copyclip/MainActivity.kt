@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onGrantShizuku = { ShizukuManager.requestPermission() },
                     onSendClip = { startActivity(Intent(this, SendClipActivity::class.java)) },
+                    onSaveManualKey = { keyHex, host -> saveManualKey(keyHex, host) },
                 )
             }
         }
@@ -61,6 +62,16 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         Shizuku.removeRequestPermissionResultListener(permissionListener)
         super.onDestroy()
+    }
+
+    /** Same validation as SettingsStore.keyBytesOrNull. The service starts the bridge on its next poll. */
+    private fun saveManualKey(keyHex: String, host: String): Boolean {
+        if (!ConfProvisioning.isValidKey(keyHex)) return false
+        settings.hmacKeyHex = keyHex
+        if (host.isNotBlank()) settings.hubHost = host
+        settings.isProvisioned = true
+        startForegroundServiceCompat()
+        return true
     }
 
     private fun requestNotificationPermissionIfNeeded() {

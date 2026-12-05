@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
-import org.json.JSONObject
+import com.mohitarora.copyclip.ConfProvisioning
 import com.mohitarora.copyclip.MainActivity
 import com.mohitarora.copyclip.SendClipActivity
 import com.mohitarora.copyclip.SettingsStore
@@ -70,6 +70,7 @@ class SyncForegroundService : Service() {
     // user actually reconfigures Shizuku and reopens the app), not by this loop itself.
     @Volatile private var rootRefusalReason: String? = null
     @Volatile private var lastProcessedConfMtime = 0L
+    @Volatile private var lastConfHash = 0
 
     override fun onCreate() {
         super.onCreate()
@@ -112,75 +113,82 @@ class SyncForegroundService : Service() {
         }
 
         var bound = false
+        // NOTE: The UserService is bound even before a key exists, because reading the 0600 conf file needs it.
+        // NOTE: The bridge itself starts only once a key is present, which bridgeStarted tracks.
+        var bridgeStarted = false
         while (running) {
-            // Check for incoming auto-provisioning config from laptop hub
-            val confFile = File("/data/local/tmp/copyclip_conf.json")
-            if (confFile.exists()) {
-                val mtime = confFile.lastModified()
-                if (mtime > lastProcessedConfMtime) {
-                    lastProcessedConfMtime = mtime
-                    try {
-                        val text = confFile.readText()
-                        val json = JSONObject(text)
-                        val keyHex = json.optString("key_hex", "")
-                        val hubHost = json.optString("hub_host", "")
-                        val pushPort = json.optInt("push_port", SettingsStore.DEFAULT_PUSH_PORT)
-                        val deviceName = json.optString("device_name", "pixel")
-                        if (keyHex.isNotBlank()) {
-                            if (settings.hmacKeyHex != keyHex || settings.hubHost != hubHost
-                                || settings.port != pushPort || settings.deviceName != deviceName) {
-                                settings.saveFromConf(keyHex, hubHost, pushPort, deviceName)
-                                Log.i("CopyClip", "Auto-provisioned configuration from desktop hub")
-                            }
-                        }
-                    } catch (t: Throwable) {
-                        Log.e("CopyClip", "Failed reading auto-provision file", t)
-                    }
-                    try {
-                        confFile.delete()
-                    } catch (ignored: Throwable) {
-                    }
-                }
-            }
+            provisionFromConf()
 
             if (ShizukuManager.service == null) {
                 bound = false
+                bridgeStarted = false
             }
             publishState()
             if (!bound && ShizukuManager.hasPermission() && rootRefusalReason == null) {
-                val key = settings.keyBytesOrNull()
-                if (key != null) {
-                    bound = true
-                    ShizukuManager.bind(packageName) { service ->
-                        if (service != null) {
-                            try {
-                                val dexBytes = assets.open("clipbridge.dex").readBytes()
-                                val started = service.startBridge(settings.port, key, dexBytes)
-                                if (!started) {
-                                    // Covers the root-UID refusal (ClipBridgeService's own
-                                    // requireShellUid() guard) and any other startup failure.
-                                    // getBridgeStatus() still works here -- the process is
-                                    // deliberately still alive to answer this, see
-                                    // ClipBridgeService.kt's own comment on why.
-                                    val reason = service.bridgeStatus
-                                    if (reason.startsWith("refused:")) {
-                                        rootRefusalReason = reason
-                                        Log.e("CopyClip", "stopping: $reason")
-                                    }
-                                    service.destroy()
-                                    bound = false
-                                }
-                            } catch (t: Throwable) {
-                                bound = false
-                            }
-                        } else {
-                            bound = false
-                        }
-                        publishState()
-                    }
+                bound = true
+                ShizukuManager.bind(packageName) { service ->
+                    if (service == null) bound = false
+                    publishState()
                 }
             }
+            val service = ShizukuManager.service
+            val key = settings.keyBytesOrNull()
+            if (service != null && key != null && !bridgeStarted && rootRefusalReason == null) {
+                bridgeStarted = true
+                try {
+                    val dexBytes = assets.open("clipbridge.dex").readBytes()
+                    val started = service.startBridge(settings.port, key, dexBytes)
+                    if (!started) {
+                        // NOTE: This covers the root UID refusal from requireShellUid() and any other startup failure.
+                        // NOTE: getBridgeStatus() still answers here because ClipBridgeService keeps its process alive for it.
+                        val reason = service.bridgeStatus
+                        if (reason.startsWith("refused:")) {
+                            rootRefusalReason = reason
+                            Log.e("CopyClip", "stopping: $reason")
+                        }
+                        service.destroy()
+                        bound = false
+                        bridgeStarted = false
+                    }
+                } catch (t: Throwable) {
+                    bound = false
+                    bridgeStarted = false
+                }
+                publishState()
+            }
             Thread.sleep(POLL_MS)
+        }
+    }
+
+    /**
+     * Applies the hub's conf file. The direct read works only where the file is readable by
+     * this app's UID. The hub writes it with mode 0600 as the shell UID, so the normal path is
+     * the Shizuku UserService read. The file is never deleted here because ClipBridge reloads
+     * it on start. Never log the key.
+     */
+    private fun provisionFromConf() {
+        val confFile = File(ConfProvisioning.CONF_PATH)
+        // NOTE: lastModified() is 0 when this UID cannot stat the file, so only a real mtime gates the read.
+        val mtime = confFile.lastModified()
+        if (mtime > 0L && mtime == lastProcessedConfMtime) return
+        val service = ShizukuManager.service
+        val text = ConfProvisioning.readConfText(
+            direct = { confFile.readText() },
+            viaShizuku = service?.let { s -> { s.readConf() } },
+        ) ?: return
+        if (mtime > 0L) lastProcessedConfMtime = mtime
+        val hash = text.hashCode()
+        if (hash == lastConfHash) return
+        lastConfHash = hash
+        val conf = ConfProvisioning.parse(text)
+        if (conf == null) {
+            Log.w("CopyClip", "Auto-provision file has no usable key")
+            return
+        }
+        if (settings.hmacKeyHex != conf.keyHex || settings.hubHost != conf.hubHost
+            || settings.port != conf.pushPort || settings.deviceName != conf.deviceName) {
+            settings.saveFromConf(conf.keyHex, conf.hubHost, conf.pushPort, conf.deviceName)
+            Log.i("CopyClip", "Auto-provisioned configuration from desktop hub")
         }
     }
 

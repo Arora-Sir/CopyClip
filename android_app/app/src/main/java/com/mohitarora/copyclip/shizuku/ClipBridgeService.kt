@@ -1,6 +1,7 @@
 package com.mohitarora.copyclip.shizuku
 
 import android.os.IBinder
+import com.mohitarora.copyclip.ConfProvisioning
 import com.mohitarora.copyclip.IUserService
 import java.io.File
 import java.io.FileOutputStream
@@ -38,6 +39,7 @@ class ClipBridgeService : IUserService.Stub() {
         // reliably assume it can read the app's own private/app-UID storage, since it "is
         // not a valid Android application process" per Shizuku's own doc comment.
         private const val DEX_PATH = "/data/local/tmp/copyclip_bridge.dex"
+        private const val MAX_CONF_BYTES = 64 * 1024L
     }
 
     private var bridge: BridgeServer? = null
@@ -87,6 +89,17 @@ class ClipBridgeService : IUserService.Stub() {
 
     override fun getBridgeStatus(): String =
         bridge?.status() ?: lastRefusalReason ?: "not started"
+
+    override fun readConf(): String {
+        if (!requireShellUid()) return ""
+        return try {
+            val file = File(ConfProvisioning.CONF_PATH)
+            // NOTE: The real conf is a few hundred bytes, so anything far larger is not the hub's file.
+            if (!file.isFile || file.length() > MAX_CONF_BYTES) "" else file.readText()
+        } catch (t: Throwable) {
+            ""
+        }
+    }
 
     override fun probe(): String {
         if (!requireShellUid()) return lastRefusalReason!!
