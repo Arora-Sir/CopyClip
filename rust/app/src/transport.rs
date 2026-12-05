@@ -175,7 +175,9 @@ impl AdbTransport {
     fn push_dex(&self) -> Result<(), TransportError> {
         let local =
             std::fs::metadata(&self.dex).map_err(|_| TransportError(format!("{} missing. Run android\\build_dex.ps1 first.", self.dex.display())))?.len();
-        if let Ok(stat) = self.adb(&["shell", &format!("stat -c %s {REMOTE_DEX}")], Duration::from_secs(5)) {
+        // NOTE: adb push leaves the dex 0666 and /data/local/tmp lets every app traverse it, so the hub makes it 0644.
+        // NOTE: The chmod rides on the existing stat call, so an up to date device costs no extra round trip.
+        if let Ok(stat) = self.adb(&["shell", &format!("chmod 644 {REMOTE_DEX} 2>/dev/null; stat -c %s {REMOTE_DEX}")], Duration::from_secs(5)) {
             if stat.status == 0 && stat.stdout.trim().parse::<u64>().ok() == Some(local) {
                 log::debug!(target: "copyclip.adb", "[{}] remote DEX up to date ({local} bytes); skipping push", self.device);
                 return Ok(());
@@ -186,6 +188,7 @@ impl AdbTransport {
         if res.status != 0 {
             return Err(TransportError(format!("adb push failed: {:?}", format!("{}{}", res.stdout, res.stderr).trim())));
         }
+        self.adb(&["shell", &format!("chmod 644 {REMOTE_DEX}")], Duration::from_secs(5))?;
         Ok(())
     }
 }
