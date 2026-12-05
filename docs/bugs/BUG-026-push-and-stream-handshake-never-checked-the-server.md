@@ -1,7 +1,7 @@
 # BUG-026: The push and direct-stream handshakes never made the server prove it holds the key
 
 ## Status
-FIXED in Python, Java and Kotlin, with unit tests, and verified live on the phone and the tablet on 2026-11-25. **OPEN until the Android app is rebuilt for the Pixel and its Send Clip push is checked.**
+FIXED in Python, Java and Kotlin, with unit tests, and verified live on the phone, the tablet and the Pixel. The phone and tablet were checked on 2026-11-25. The Pixel was checked on 2026-12-05 with a rebuilt app: Send Clip connected to the hub push port, the mutual handshake completed, and the hub logged a manual push of 27 characters.
 
 ## Severity
 Medium (security). Clip content could reach a listener that does not hold the key. Tailscale limits who can reach the ports in the first place.
@@ -45,7 +45,7 @@ There is no version negotiation, so an old and a new side never complete the han
 - Images under 128 KiB still use the ADB chunk path by design (`AndroidNode._write_image`), and that path is unchanged.
 
 ## Not verified
-- The Pixel's Send Clip app after a rebuild.
+- A new text copied on the Pixel itself and sent through Send Clip. The 2026-12-05 check pushed text the hub already held, so the hub kept its clipboard as a baseline.
 - PC to tablet over the direct stream. The hub writes to the Samsung group's representative (the phone), so the tablet's stream server was not dialled. It runs the same code as the phone's.
 - Scope. The protocol adds no encryption, Tailscale provides that. A relay that sits between the real hub and the real device and forwards both sides is not covered by this fix.
 
