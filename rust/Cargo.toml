@@ -17,7 +17,7 @@ serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"
 hmac = "0.12"
 base64 = "0.22"
-fancy-regex = "0.14"
+fancy-regex = "0.20"
 regex = "1"
 log = { version = "0.4", features = ["std"] }
 getrandom = "0.2"
