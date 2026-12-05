@@ -27,4 +27,8 @@ interface IUserService {
 
     // Human-readable one-line status for the UI to poll: listening/client-connected/error.
     String getBridgeStatus() = 4;
+
+    // Returns the text of /data/local/tmp/copyclip_conf.json, read as the shell UID because
+    // the hub writes that file with mode 0600. Returns an empty string when it cannot be read.
+    String readConf() = 5;
 }

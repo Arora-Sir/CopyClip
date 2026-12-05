@@ -55,4 +55,8 @@ dependencies {
     // project's usual zero-third-party-dependency rule makes room for.
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
+
+    testImplementation("junit:junit:4.13.2")
+    // The android.jar stub of org.json throws in JVM unit tests, so tests use the real one.
+    testImplementation("org.json:json:20240303")
 }

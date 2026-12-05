@@ -66,7 +66,7 @@ class SettingsStore(context: Context) {
      */
     fun keyBytesOrNull(): ByteArray? {
         val text = hmacKeyHex
-        if (text.length < 32) return null
+        if (!ConfProvisioning.isValidKey(text)) return null
         return text.toByteArray(Charsets.US_ASCII)
     }
 
