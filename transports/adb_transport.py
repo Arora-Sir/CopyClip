@@ -95,8 +95,10 @@ class AdbTransport(Transport):
                 f"{self.dex_path} missing. Run android\\build_dex.ps1 first."
             )
         local_size = os.path.getsize(self.dex_path)
+        # NOTE: adb push leaves the dex 0666 and /data/local/tmp lets every app traverse it, so the hub makes it 0644.
+        # NOTE: The chmod rides on the existing stat call, so an up to date device costs no extra round trip.
         try:
-            stat_res = self._adb("shell", f"stat -c %s {REMOTE_DEX}", timeout=5)
+            stat_res = self._adb("shell", f"chmod 644 {REMOTE_DEX} 2>/dev/null; stat -c %s {REMOTE_DEX}", timeout=5)
             remote_size_str = stat_res.stdout.strip()
             if stat_res.returncode == 0 and remote_size_str.isdigit() and int(remote_size_str) == local_size:
                 log.debug("[%s] remote DEX up to date (%d bytes); skipping push", self.device, local_size)
@@ -107,6 +109,7 @@ class AdbTransport(Transport):
         res = self._adb("push", self.dex_path, REMOTE_DEX, timeout=60)
         if res.returncode != 0:
             raise TransportError(f"adb push failed: {(res.stdout + res.stderr).strip()!r}")
+        self._adb("shell", f"chmod 644 {REMOTE_DEX}", timeout=5)
 
     # -- lifecycle ---------------------------------------------------------
 
