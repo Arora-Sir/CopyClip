@@ -924,6 +924,8 @@
   // --------------------------------------------------------------------- boot
   async function boot() {
     try { const t = localStorage.getItem("cc_theme"); if (t && t !== "system") applyTheme(t); } catch (_) { /* storage blocked */ }
+    // The Rust build's own window adds host=tauri so the page can let the Windows 11 backdrop show through.
+    if (new URLSearchParams(location.search).get("host") === "tauri") document.documentElement.dataset.host = "tauri";
     if (location.search.includes("t=")) history.replaceState(null, "", location.pathname + location.hash);  // drop the token from the address
     $("#app").hidden = false;
     window.addEventListener("hashchange", route);

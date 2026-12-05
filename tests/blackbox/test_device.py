@@ -34,7 +34,7 @@ class DeviceTests(unittest.TestCase):
         text = f"from dev1 {time.time()}"
         self.t.dev2.drain()
         self.t.dev1.send_clip(text)
-        self.assertEqual(self.t.dev2.expect("SET "), f"SET {b64(text.encode())}")
+        self.assertEqual(self.t.dev2.expect(f"SET {b64(text.encode())}"), f"SET {b64(text.encode())}")
         ev = wait_until(lambda: next((e for e in self.t.activity() if e.get("preview") == text), None))
         self.assertEqual(ev["origin"], "dev1")
         self.assertEqual(ev["kind"], "text")
@@ -100,7 +100,7 @@ class DeviceTests(unittest.TestCase):
         time.sleep(0.4)
         self.t.dev1.drain()
         self.t.api("POST", f"/api/activity/{ev['id']}/copy", {})
-        self.assertEqual(self.t.dev1.expect("SET "), f"SET {b64(text.encode())}")
+        self.assertEqual(self.t.dev1.expect(f"SET {b64(text.encode())}"), f"SET {b64(text.encode())}")
 
 
 if __name__ == "__main__":

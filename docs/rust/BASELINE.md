@@ -18,6 +18,12 @@ Rust is judged against these numbers, so every figure carries its source and con
 | Tray window open | 0.09 to 7.8 s per open under moderate load, was 16 to 26 s before BUG-025 | 2026-11-22, Brave app window | BUG-025 file |
 | Tray restart to new window | about 2 s | 2026-11-19 | tracker |
 | Largest verified text clip | 93,247 characters, byte exact | 2026-09 | README |
+| Rust live latency, text | Tab to PC 0.06 to 0.76 s, S24 to PC 0.04 to 0.26 s after the device-side set, PC to S24 0.56 to 0.59 s | Rust release exe, one device enabled, 3 runs each, 2026-11-26 (R-8, R-10) | tracker |
+| Rust image transfer | PC to Tab 346,515 bytes in 0.45 s over the direct stream, device screenshot to PC 302,838 bytes byte identical in about 3 s | Same runs | tracker |
+| Rust process memory, no window | 10.3 MB private (supervisor and worker) | Isolated instance, no devices, no clipboard, PC CPU near 98 percent, 2026-11-27. Not comparable with a tray that has devices | tracker |
+| Rust window open | worker 21.5 MB plus WebView2 351.2 MB private in 6 processes, 20 s after opening | Same instance | tracker |
+| Rust window closed | worker 11.6 MB, WebView2 processes 0, 10 s after closing | Same instance | tracker |
+| Python tray smoke (not a baseline) | pythonw 24.0 MB, adb 9.4 MB, Brave window 320.6 MB private | Production tray with devices, PC at 100 percent CPU, 2026-11-25 | tracker A4-1 |
 
 ## Not measured yet
 
@@ -26,7 +32,7 @@ Rust is judged against these numbers, so every figure carries its source and con
 - Cold start until `control.json` exists, and until the first device `READY`.
 - PC CPU over 10 idle minutes.
 - Window open time on an idle PC (BUG-025 closes on that measurement).
-- Any Rust figure. The old study's Rust column was a projection and is not repeated here.
+- Rust idle RAM and CPU with devices connected, and Rust cold start. The old study's Rust column was a projection and is not repeated here.
 
 ## How to measure
 

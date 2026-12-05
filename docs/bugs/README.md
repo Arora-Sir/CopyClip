@@ -59,6 +59,7 @@ in real use, not merely when a test passes.
   find out a change happened"). Item E's code (`ClipAccessibilityService`, the listener,
   its manifest entry) was removed outright as a result, not kept around, there is no
   mechanism left to build on for this Android version. Closed, not blocked.
+- **[SPIKE-RUST-SHELL.md](SPIKE-RUST-SHELL.md)**: what the Rust hub and its Tauri window have been measured to do (clipboard, live sync on both Samsung devices, window memory, single instance) and what is still unmeasured before a go or no-go (1,200-cycle clipboard loop, Narrator, high contrast, DPI, idle baseline).
 - **[SPIKE-ANDROID-USERSERVICE.md](SPIKE-ANDROID-USERSERVICE.md)**, the mechanism itself:
   a real Android app (`android_app/`) can run ClipBridge via a Shizuku `UserService` that
   spawns the same unmodified `clipbridge.dex` and speaks the existing TCP protocol, instead
