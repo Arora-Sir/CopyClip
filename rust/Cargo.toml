@@ -15,7 +15,7 @@ copyclip-platform = { path = "crates/copyclip-platform" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"
-hmac = "0.12"
+hmac = "0.13"
 base64 = "0.22"
 fancy-regex = "0.14"
 regex = "1"
