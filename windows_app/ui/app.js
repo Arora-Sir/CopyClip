@@ -156,12 +156,28 @@
   const NAV = [["overview", "Overview", "home"], ["devices", "Devices", "phone"], ["activity", "Activity", "pulse"], ["logs", "Logs", "term"]];
 
   // ------------------------------------------------------------- derived data
-  const quietSet = () => { try { return new Set(JSON.parse(localStorage.getItem("cc_quiet") || "[]")); } catch (_) { return new Set(); } };
-  const isQuiet = (n) => quietSet().has(n);
-  function setQuiet(n, on) {
-    const q = quietSet(); on ? q.add(n) : q.delete(n);
-    try { localStorage.setItem("cc_quiet", JSON.stringify([...q])); } catch (_) { /* storage blocked */ }
-    S.statusKey = ""; refreshScreen(); buildNav();
+  // NOTE: Availability is a device setting on the hub (`availability` in config.json), so it survives a new browser profile and a reinstall.
+  // NOTE: Occasional means being offline is normal, so the device is not counted as a problem. Clips for it still wait and send when it returns.
+  const isQuiet = (n) => !!(S.status && S.status.nodes && S.status.nodes[n] && S.status.nodes[n].availability === "occasional");
+  async function setQuiet(n, on) {
+    const info = S.status && S.status.nodes && S.status.nodes[n];
+    const label = deviceLabel(n, info);
+    try { await api("POST", `/api/devices/${n}/availability`, { availability: on ? "occasional" : "always" }); } catch (e) { toast(e.message, "er"); return; }
+    toast(on ? `${label} is now Occasional. It is not counted as a problem while offline.` : `${label} is now Always online. You will be told when it is offline.`);
+    S.statusKey = ""; await pollStatus(true);
+  }
+  // Marks saved by an older version lived in this browser profile. Move them to the hub once, then forget them.
+  async function migrateQuiet() {
+    if (S.quietMigrated || !S.status) return;
+    S.quietMigrated = true;
+    let old = [];
+    try { old = JSON.parse(localStorage.getItem("cc_quiet") || "[]"); } catch (_) { /* storage blocked */ }
+    if (!Array.isArray(old) || !old.length) return;
+    try {
+      for (const n of old) if (S.status.nodes[n] && !isQuiet(n)) await api("POST", `/api/devices/${n}/availability`, { availability: "occasional" });
+      localStorage.removeItem("cc_quiet");
+      S.statusKey = ""; await pollStatus(true);
+    } catch (_) { S.quietMigrated = false; /* an older hub has no such route, keep the local marks and try next time */ }
   }
   const waitingNames = () => ((S.status && S.status.outbox_targets) || []).filter((n) => {
     const i = S.status.nodes[n]; return !isQuiet(n) && i && !i.paused && i.enabled !== false;
@@ -191,7 +207,7 @@
       return { tone: "mu", icon: "pause", title: "Sync is paused", sub: `Nothing is being copied${until}. Resume to continue.`, label: "Paused", online, total };
     }
     if (total === 0) return { tone: "mu", icon: "info", title: "No devices yet", sub: "Add a phone or tablet to start sharing your clipboard.", label: "No devices", online, total };
-    if (online === total) return { tone: "ok", icon: "check", title: "All devices connected", sub: `Clipboard is in sync across this PC and ${plural(total, "device", "devices")}.${quiet.length ? ` ${quiet.map(([n, i]) => deviceLabel(n, i)).join(", ")} is marked occasional and offline.` : ""}`, label: "All online", online, total };
+    if (online === total) return { tone: "ok", icon: "check", title: "All devices connected", sub: `Clipboard is in sync across this PC and ${plural(total, "device", "devices")}.${quiet.length ? ` ${quiet.map(([n, i]) => deviceLabel(n, i)).join(", ")} is occasional and offline, so it is not counted.` : ""}`, label: "All online", online, total };
     if (online > 0) return { tone: "wn", icon: "alert", title: `${online} of ${total} devices connected`, sub: "Clips for offline devices wait safely and send when they return.", label: "Degraded", online, total };
     return { tone: "er", icon: "alert", title: "No devices connected", sub: "CopyClip keeps retrying in the background.", label: "Offline", online, total };
   }
@@ -242,12 +258,40 @@
   const openFolder = (which) => guard(() => api("POST", "/api/folders/open", { which }))();
   const sendClipboard = guard(() => api("POST", "/api/send-clipboard", {}), (r) => `Sent ${r.sent.toLocaleString()} characters to your devices`);
 
+  // Two plain choices that name the state, with the effect in words. The old single button named the action, which read like the opposite of the state.
+  function availabilityControl(name) {
+    const quiet = isQuiet(name);
+    const choice = (v, label, tip) => h("button", { role: "radio", "aria-checked": String(quiet === (v === "occasional")), "aria-label": label, title: tip, text: label,
+      onclick: () => { if (quiet !== (v === "occasional")) setQuiet(name, v === "occasional"); } });
+    return h("div", { class: "avail" },
+      h("div", { class: "seg", role: "radiogroup", "aria-label": "Availability" },
+        choice("always", "Always online", "CopyClip reports this device as a problem when it is offline."),
+        choice("occasional", "Occasional", "Being offline is normal for this device, so it is not counted as a problem. Clips for it still wait and send when it returns.")),
+      h("div", { class: "hint", text: quiet ? "Offline is normal for this device, so it is not counted as a problem." : "CopyClip tells you when this device is offline." }));
+  }
+
+  // One button per folder that is really different. Sources that share a folder are listed in its tooltip. See copyclip_core::folders.
+  function folderButtons(nodes) {
+    const list = S.folders || [];
+    const label = (src) => src === "screenshots" ? "Screenshots" : src === "camera" ? "Camera photos" : (() => { const n = src.slice(7); const hit = nodes.find(([k]) => k === n); return hit ? deviceLabel(n, hit[1]) : n; })();
+    return list.map((f) => {
+      const first = f.sources[0];
+      const shared = f.sources.slice(1).map(label);
+      const tip = `${f.path}${f.exists ? "" : " (created when you open it)"}${shared.length ? `. Also used by ${shared.join(", ")}.` : ""}`;
+      return h("button", { class: "btn", title: tip, "aria-label": `Open the ${label(first)} folder`, onclick: () => openFolder(first) }, icon(first === "camera" ? "camera" : "folder"), label(first));
+    });
+  }
+  async function loadFolders() {
+    try { const r = await api("GET", "/api/folders"); const key = JSON.stringify(r.folders); if (key !== S.foldersKey) { S.foldersKey = key; S.folders = r.folders; return true; } } catch (_) { /* an older hub has no folders route, the fixed buttons stay */ }
+    return false;
+  }
+
   function deviceRow(name, info, { compact = false } = {}) {
     const st = deviceState(info);
     return h("div", { class: compact ? "dv" : "card dv" },
       h("div", { class: "tile" }, icon(deviceIcon(name, info))),
       h("div", { class: "dm" },
-        h("div", { class: "dn" }, deviceLabel(name, info), pill(st.tone, st.text)),
+        h("div", { class: "dn" }, deviceLabel(name, info), pill(st.tone, st.text), isQuiet(name) && pill("mu", "Occasional")),
         h("div", { class: "ds", text: [name !== deviceLabel(name, info) ? name : null, (info.transport || "adb").toUpperCase(), info.address].filter(Boolean).join(" · ") })),
       h("div", { class: "row" },
         !compact && h("button", { class: "btn sub ib", "aria-label": `Reconnect ${deviceLabel(name, info)}`, title: "Reconnect",
@@ -266,6 +310,12 @@
         h("img", { src: `/api/activity/${e.id}/image`, alt: "", loading: "lazy", decoding: "async" }), h("span", { text: "Copy" }))));
   }
 
+  // The first words of a text clip, so a row can be recognised without opening it. Sensitive clips and clips with previews off have none.
+  function snippet(e) {
+    if (e.sensitive || e.kind !== "text" || typeof e.preview !== "string" || !e.preview.trim()) return null;
+    const flat = e.preview.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
+    return h("div", { class: "pv", title: flat.slice(0, 500), text: flat.length > 90 ? `${flat.slice(0, 90)}…` : flat });
+  }
   function activityRow(e, { onclick, selected } = {}) {
     const kindIcon = e.sensitive ? "lock" : e.kind === "image" ? "image" : e.kind === "camera" ? "camera" : "text";
     const shown = e.targets.filter((t) => t.status !== "paused" && t.status !== "superseded" && !(e.status === "delivered" && t.status === "queued"));
@@ -281,16 +331,18 @@
         : h("div", { class: "at" }, icon(kindIcon, "sm")),
       h("div", { class: "ab" },
         h("b", { text: e.sensitive ? "Sensitive clip" : e.kind === "image" ? `Image, ${size(e.size, "bytes")}` : e.kind === "camera" ? `Camera photo, ${size(e.size, "bytes")}` : `Text, ${size(e.size)}` }),
+        snippet(e),
         h("div", { class: "l2", text: [route, e.reason].filter(Boolean).join(" · ") })),
     ];
     if (onclick) body.push(pill(tone, label));
     body.push(h("span", { class: "when", "data-ago": String(e.ts), text: ago(e.ts) }));
-    if (!onclick) return h("div", { class: "ar" }, body);
-    // One stripe: the copy button lives inside the row, so hover and selection cover it too.
-    body.push((e.has_image || e.has_text)
-      ? h("button", { class: "cp", title: e.has_image ? "Copy the full image" : "Copy the text", "aria-label": e.has_image ? "Copy the full image" : "Copy the text",
+    // One stripe: the copy button lives inside the row, so hover and selection cover it too. Overview and the flyout get it as well, so any list can copy.
+    const what = e.has_image ? (e.kind === "camera" ? "camera photo" : "image") : "text";
+    body.push((e.has_image || e.has_text) && !e.sensitive
+      ? h("button", { class: "cp", title: e.has_image ? "Copy the full image" : "Copy the text", "aria-label": `Copy ${what}, ${size(e.size, e.has_image ? "bytes" : undefined)}, ${ago(e.ts)}`,
           onclick: (ev) => { ev.stopPropagation(); copyClip(e); } }, icon("copy"))
-      : h("span", { class: "cp ph0", "aria-hidden": "true" }));
+      : h("span", { class: "cp ph0", "aria-hidden": "true", title: e.sensitive ? "Sensitive clips are never shown or copied from the history" : "" }));
+    if (!onclick) return h("div", { class: "ar" }, body);
     return h("div", { class: "ar click" + (selected ? " sel" : ""), role: "button", tabindex: "0", "aria-pressed": String(!!selected), onclick,
       onkeydown: (ev) => { if ((ev.key === "Enter" || ev.key === " ") && ev.target === ev.currentTarget) { ev.preventDefault(); onclick(); } } }, body);
   }
@@ -317,7 +369,7 @@
         h("div", { class: "grow" }, h("b", { text: `${deviceLabel(name, info)} is unreachable. ` }),
           info.last_error ? `${info.last_error.replace(/\.$/, "")}.` : "Wireless ADB may need re-arming after a restart.",
           waiting.length ? ` ${plural(waiting.length, "clip is", "clips are")} waiting and will send when it reconnects.` : ""),
-        h("button", { class: "btn", text: "Dismiss", title: "Mark as an occasional device. It stops counting as a problem while offline.", onclick: () => setQuiet(name, true) }),
+        h("button", { class: "btn", text: "Treat as occasional", title: "Occasional devices are expected to be offline sometimes. This one stops counting as a problem while offline, and clips for it still wait and send when it returns.", onclick: () => setQuiet(name, true) }),
         h("button", { class: "btn", text: "Details", onclick: () => { S.selectedDevice = name; location.hash = "#/devices"; } }),
         h("button", { class: "btn pri", text: "Retry now", onclick: () => post(`/api/devices/${name}/reconnect`, {}, `Retrying ${deviceLabel(name, info)}`) })));
     }
@@ -349,10 +401,13 @@
       h("h2", { text: "Quick actions" }),
       h("div", { class: "chips" },
         h("button", { class: "btn pri", onclick: sendClipboard }, icon("send"), "Send clipboard to all devices"),
-        h("button", { class: "btn", onclick: () => openFolder("screenshots") }, icon("folder"), "Screenshots"),
-        h("button", { class: "btn", onclick: () => openFolder("camera") }, icon("camera"), "Camera photos"),
-        nodes.map(([n, i]) => h("button", { class: "btn", onclick: () => openFolder("device:" + n) }, icon("folder"), deviceLabel(n, i)))));
+        S.folders
+          ? folderButtons(nodes)
+          : [h("button", { class: "btn", onclick: () => openFolder("screenshots") }, icon("folder"), "Screenshots"),
+            h("button", { class: "btn", onclick: () => openFolder("camera") }, icon("camera"), "Camera photos"),
+            nodes.map(([n, i]) => h("button", { class: "btn", onclick: () => openFolder("device:" + n) }, icon("folder"), deviceLabel(n, i)))]));
     add(page, hero, h("div", { class: "cols" }, devicesCard, activityCard), actions);
+    loadFolders().then((changed) => { if (changed && S.route === "overview") refreshScreen(); });
     return page;
   }
 
@@ -410,7 +465,7 @@
         h("div", { style: "flex:1;min-width:160px" }, h("div", { class: "hh", text: deviceLabel(dev.name, dev) }),
           h("div", { class: "sub" }, pill(stt.tone, stt.text), info ? [" last clip ", h("span", { "data-ago": info.last_clip_ts ? String(info.last_clip_ts) : "", text: ago(info.last_clip_ts) })] : "")),
         info && h("button", { class: "btn", onclick: () => post(`/api/devices/${dev.name}/reconnect`, {}, "Reconnecting") }, icon("refresh"), "Reconnect"),
-        h("button", { class: "btn", title: "An occasional device is not reported as a problem while it is offline.", onclick: () => setQuiet(dev.name, !isQuiet(dev.name)) }, isQuiet(dev.name) ? "Expect always online" : "Mark as occasional"),
+        availabilityControl(dev.name),
         info && switchBtn(!info.paused, `Sync with ${deviceLabel(dev.name, dev)}`, (on) => post(`/api/devices/${dev.name}/${on ? "resume" : "pause"}`, {}))),
       h("section", { class: "card", "aria-label": "Connection details" }, h("div", { class: "kv" },
         h("div", { text: "Name" }), h("div", { class: "mono", text: dev.name }),
@@ -495,11 +550,12 @@
   // ----------------------------------------------------------------- activity
   const ACT_FILTERS = [["all", "All"], ["text", "Text"], ["image", "Images"], ["camera", "Camera"], ["sensitive", "Sensitive"], ["skipped", "Skipped"]];
   function activityScreen() {
-    const page = h("div", { class: "page" });
-    const feed = h("section", { class: "card list", "aria-label": "Clip history", style: "min-height:240px" });
+    const page = h("div", { class: "page fill" });
+    const feed = h("section", { class: "card list", "aria-label": "Clip history" });
     const detail = h("aside", { class: "card", style: "width:320px;flex:none;padding:20px;display:flex;flex-direction:column;gap:14px", "aria-label": "Clip details" });
     const render = () => {
       const evs = S.events;
+      const keepScroll = feed.scrollTop;
       fill(feed, );
       if (!evs.length) add(feed, h("div", { class: "empty", text: S.actFilter === "all" && !S.actQuery ? "Nothing copied yet. Copy something on any device." : "No clips match this filter." }));
       let lastDay = "";
@@ -508,6 +564,7 @@
         if (d !== lastDay) { add(feed, h("div", { class: "day", text: d })); lastDay = d; }
         add(feed, activityRow(e, { selected: e.id === S.selectedEvent, onclick: () => { S.selectedEvent = e.id; render(); } }));
       });
+      feed.scrollTop = keepScroll;
       const sel = evs.find((e) => e.id === S.selectedEvent) || evs[0];
       fill(detail, );
       if (!sel) { add(detail, h("div", { class: "empty", text: "Select a clip to see its details." })); return; }
@@ -538,14 +595,14 @@
       pageHeader("Activity", "Every clip that moved, where it went, and why anything was skipped. Previews stay on this PC.",
         h("button", { class: "btn", onclick: guard(async () => { await api("POST", "/api/activity/clear", {}); S.eventsKey = ""; await pollActivity(true); }, "History cleared") }, icon("trash"), "Clear history")),
       h("div", { class: "row", style: "justify-content:space-between" }, seg, h("label", { class: "srch" }, icon("search", "sm"), search)),
-      h("div", { class: "split" }, h("div", { style: "flex:1;min-width:0" }, feed), detail));
+      h("div", { class: "split" }, h("div", { class: "listcol" }, feed), detail));
     render();
     return page;
   }
 
   // --------------------------------------------------------------------- logs
   function logsScreen() {
-    const page = h("div", { class: "page" });
+    const page = h("div", { class: "page fill" });
     const box = h("section", { class: "card logwrap", "aria-label": "Log lines", tabindex: "0" });
     const foot = h("div", { class: "row t3", style: "justify-content:space-between;font-size:12px" });
     const expanded = new Set();
@@ -596,6 +653,110 @@
   async function pickFolder(input, key, set) {
     const r = await guard(() => api("POST", "/api/pick-folder", { initial: input.value }))();
     if (r && r.path) { input.value = r.path; set(r.path); }
+  }
+
+  // ------------------------------------------------------------ shortcuts
+  // NOTE: Hotkeys save on their own button, because the hub answers per key (active, in use elsewhere) and the owner should see that at once.
+  const KEY_NAMES = { " ": "Space", ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right", Home: "Home", End: "End", PageUp: "PageUp", PageDown: "PageDown", Insert: "Insert", Delete: "Delete" };
+  function comboFromEvent(e) {
+    if (["Control", "Alt", "Shift", "Meta", "AltGraph"].includes(e.key)) return null;
+    let key = null;
+    if (/^Key[A-Z]$/.test(e.code)) key = e.code.slice(3);
+    else if (/^Digit[0-9]$/.test(e.code)) key = e.code.slice(5);
+    else if (/^F([1-9]|1[0-9]|2[0-4])$/.test(e.code)) key = e.code;
+    else if (KEY_NAMES[e.key]) key = KEY_NAMES[e.key];
+    if (!key) return null;
+    const mods = [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Win"].filter(Boolean);
+    return [...mods, key].join("+");
+  }
+  const STATE_PILL = { registered: ["ok", "Active"], conflict: ["wn", "In use elsewhere"], failed: ["er", "Not active"], disabled: ["mu", "Off"], invalid: ["er", "Ignored"] };
+  const ROUTE_LABEL = { overview: "Overview", devices: "Devices", activity: "Activity", logs: "Logs", settings: "Settings" };
+
+  function shortcutsGroup() {
+    const box = h("section", { class: "card" }, h("div", { class: "sr" }, h("div", { class: "tx" }, h("span", { text: "Loading shortcuts..." }))));
+    const wrap = h("div", { class: "setgroup" }, h("h2", { text: "Keyboard shortcuts" }), box);
+    let model = null; // { config, status, actions, defaults, available }
+    let draft = null;
+    const clone = (x) => JSON.parse(JSON.stringify(x));
+    const dirty = () => JSON.stringify(draft) !== JSON.stringify(model.config);
+    const actionDef = (id) => model.actions.find((a) => a.id === id) || { id, label: id, risk: "navigate" };
+    const describe = (b) => {
+      const def = actionDef(b.action);
+      if (b.action === "open") return `Open ${ROUTE_LABEL[(b.args || {}).route] || "a window"}`;
+      if (b.action === "pause") return `Pause sync for ${(b.args || {}).minutes || 15} minutes`;
+      return def.label;
+    };
+    const statusFor = (id) => model.status.find((x) => x.id === id);
+
+    function render() {
+      const rows = [];
+      rows.push(h("div", { class: "sr" }, h("div", { class: "tx" }, h("b", { text: "Use keyboard shortcuts" }),
+        h("span", { text: "Global keys that work in any app. They only run actions built into CopyClip." })),
+        switchBtn(draft.enabled, "Use keyboard shortcuts", (on) => { draft.enabled = on; render(); })));
+      rows.push(h("div", { class: "sr" }, h("div", { class: "tx" }, h("b", { text: "Allow shortcuts that send to devices" }),
+        h("span", { text: "Needed for Send current clipboard. Off by default, so a key press can never send data unless you opt in." })),
+        switchBtn(draft.allow_egress, "Allow shortcuts that send to devices", async (on) => {
+          if (on && !await confirmBox({ title: "Allow sending from a shortcut?", body: "A shortcut set to Send clipboard will copy what is on this PC to your devices when the keys are pressed. Sensitive clips and your blocked patterns still apply.", confirm: "Allow" })) { draft.allow_egress = false; render(); return; }
+          draft.allow_egress = on; render();
+        })));
+      draft.bindings.forEach((b, i) => {
+        const st = statusFor(b.id);
+        const stale = dirty();
+        const rec = h("input", { class: "in mono", style: "width:190px", readonly: true, "aria-label": `Keys for ${describe(b)}. Press Enter, then the new combination.`, value: b.keys, placeholder: "Press the keys" });
+        rec.addEventListener("keydown", (e) => {
+          if (e.key === "Tab") return;
+          if (e.key === "Escape") { rec.value = b.keys; rec.blur(); return; }
+          if (e.key === "Enter" && !e.ctrlKey && !e.altKey && !e.metaKey) { rec.value = ""; rec.placeholder = "Press the new combination"; e.preventDefault(); return; }
+          const combo = comboFromEvent(e);
+          e.preventDefault();
+          if (combo) { b.keys = combo; rec.value = combo; render(); }
+        });
+        const known = !stale && st && STATE_PILL[st.state];
+        const pill = known ? h("span", { class: `pl ${STATE_PILL[st.state][0]}`, text: STATE_PILL[st.state][1], title: st.detail || "" }) : h("span", { class: "pl mu", text: "Not saved" });
+        const def = actionDef(b.action);
+        rows.push(h("div", { class: "sr" }, h("div", { class: "tx" }, h("b", { text: describe(b) }),
+          def.risk === "egress" && h("span", { text: "Sends data to your devices." }), st && st.detail && !stale && h("span", { text: st.detail })),
+          rec, pill, h("button", { class: "btn ib danger", "aria-label": `Remove the shortcut for ${describe(b)}`, title: "Remove", onclick: () => { draft.bindings.splice(i, 1); render(); } }, icon("trash"))));
+      });
+      const problems = (model.status || []).filter((x) => x.state === "invalid" && x.detail);
+      const adds = [["open:overview", "Open Overview"], ["open:devices", "Open Devices"], ["open:activity", "Open Activity"], ["open:logs", "Open Logs"], ["open:settings", "Open Settings"],
+        ["flyout", "Show or hide the quick flyout"], ["pause-toggle", "Pause or resume sync"], ["pause", "Pause sync for 15 minutes"]];
+      if (draft.allow_egress) adds.push(["send-clipboard", "Send the current clipboard to devices"]);
+      const sel = h("select", { class: "in", "aria-label": "Action for a new shortcut" }, adds.map(([v, l]) => h("option", { value: v, text: l })));
+      rows.push(h("div", { class: "sr" }, h("div", { class: "tx" }, h("b", { text: "Add a shortcut" }), h("span", { text: "Pick an action, then press the keys. Use two modifiers such as Ctrl+Alt, or the Win key." })), sel,
+        h("button", { class: "btn", text: "Add", onclick: () => {
+          const [action, arg] = sel.value.split(":");
+          const args = action === "open" ? { route: arg } : action === "pause" ? { minutes: 15 } : undefined;
+          let n = 1; const base = action === "open" ? `open-${arg}` : action; let id = base;
+          while (draft.bindings.some((x) => x.id === id)) id = `${base}-${++n}`;
+          draft.bindings.push({ id, keys: "", action, ...(args ? { args } : {}) }); render();
+          const inputs = box.querySelectorAll("input.mono"); if (inputs.length) inputs[inputs.length - 1].focus();
+        } })));
+      if (problems.length) rows.push(h("div", { class: "warnbox" }, icon("alert"), h("span", { text: problems.map((x) => x.detail).join(" ") })));
+      if (!model.available) rows.push(h("div", { class: "warnbox" }, icon("alert"), h("span", { text: "Shortcuts are not available in this mode. They run in the tray app." })));
+      rows.push(h("div", { class: "sr" }, h("div", { class: "tx" }, h("span", { class: "t3", text: dirty() ? "You have unsaved shortcut changes." : "Shortcuts are saved and active as shown." })),
+        h("button", { class: "btn", text: "Reset to defaults", onclick: () => { draft = clone(model.defaults); render(); } }),
+        h("button", { class: "btn pri", text: "Save shortcuts", disabled: !dirty() || draft.bindings.some((b) => !b.keys), onclick: save })));
+      fill(box, rows);
+    }
+
+    async function load() {
+      model = await api("GET", "/api/hotkeys");
+      draft = clone(model.config);
+      render();
+    }
+    async function save() {
+      try {
+        model = await api("PUT", "/api/hotkeys", draft);
+        draft = clone(model.config); render();
+        const bad = model.status.filter((x) => x.state === "conflict" || x.state === "failed").length;
+        toast(bad ? `Saved. ${plural(bad, "shortcut is", "shortcuts are")} in use elsewhere` : "Shortcuts saved and active", bad ? "wn" : "ok");
+      } catch (e) {
+        toast((e.problems && e.problems[0]) || e.message, "er");
+      }
+    }
+    load().catch((e) => fill(box, h("div", { class: "sr" }, h("div", { class: "tx err" }, icon("alert", "sm"), e.message))));
+    return wrap;
   }
 
   function settingsScreen() {
@@ -731,6 +892,7 @@
         swRow("autostart", "Start CopyClip when I sign in", "Adds a per-user startup entry. No administrator rights needed."),
         selRow("tray_left_click", "Clicking the tray icon opens", "Right-click always shows the full menu.", [["window", "The CopyClip window"], ["flyout", "A quick flyout"]]),
         swRow("activity_previews", "Show clip previews in Activity", "Previews stay in memory on this PC. Sensitive clips never get one. Pictures are shown from the file saved on this PC.")),
+      shortcutsGroup(),
       group("Sync",
         swRow("allow_images", "Sync images and screenshots", "Turn off to send text only."),
         numRow("max_image_bytes", "Largest image to send", "Bigger images are skipped, never cut short.", { unit: "MB", scale: 1048576, width: 80, int: true, min: 1 }),
@@ -787,6 +949,8 @@
   const main = () => $("#main");
   function mount(node) {
     const m = main(), top = m.scrollTop;
+    // A fill page owns its scrolling, see .page.fill in app.css.
+    m.classList.toggle("fill", !!(node && node.classList && node.classList.contains("fill")));
     fill(m, node);
     m.scrollTop = top;
   }
@@ -871,6 +1035,7 @@
       const key = JSON.stringify(s, (k, v) => (k === "server_time" || k === "uptime_s" ? undefined : v)) + bucket;
       const changed = key !== S.statusKey;
       S.status = s; S.statusKey = key;
+      migrateQuiet();
       if (s.nav) {   // the tray asked this window to show another screen
         if (S.navSeen !== undefined && s.nav.id !== S.navSeen && s.nav.route) location.hash = "#/" + s.nav.route;
         S.navSeen = s.nav.id;

@@ -9,6 +9,7 @@ mod android;
 mod api;
 mod daemon;
 mod gui;
+mod hotkeys;
 mod laptop;
 mod logging;
 mod push;

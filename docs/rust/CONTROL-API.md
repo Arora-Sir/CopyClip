@@ -58,6 +58,10 @@ The daemon serves the window and a JSON API on one loopback port. The window is 
 | POST `/api/devices/test` | `{"address", "transport"}` | Step results for adb connect and get-state, or a TCP port check |
 | POST `/api/devices/<name or all>/reconnect` | | Runs `adb connect` in the background. `{"started": [...]}` |
 | POST `/api/devices/<name>/pause` and `/resume` | | Persists the list to `<state_dir>/paused_devices.json` |
+| POST `/api/devices/<name>/availability` | `{"availability": "always" or "occasional"}` | Saves it in the config as `availability` on the device. Occasional devices are not counted as a problem while offline, and clips for them still wait and send. No restart. `{"name", "availability"}` |
+| GET `/api/folders` | | The picture folders worth a button. `{"folders": [{"path", "exists", "open", "sources"}]}`, one entry per distinct place. `open` is the id for `/api/folders/open` and `sources` lists everything that saves there. Camera appears only when its backup is on |
+| GET `/api/hotkeys` | | `{"available", "config", "problems", "status", "actions", "defaults", "last"}`. `config` is the canonical setting, `status` has one entry per binding with `state` (`registered`, `conflict`, `failed`, `disabled`, `invalid`) and `detail`, `actions` is the registry with risk classes, `available` is false in headless mode |
+| PUT `/api/hotkeys` | Any of `enabled`, `allow_egress`, `bindings` | Merges into the current setting, validates the whole result (422 with `problems`, nothing written), saves it and registers the keys at once. Answers like GET |
 | POST `/api/folders/open` | `{"which": "screenshots", "camera", "logs" or "device:<name>"}` | Opens Explorer. `{"opened": path}` |
 | POST `/api/send-clipboard` | | Sends this PC's current text to every device. `{"sent": chars}` |
 | POST `/api/pick-folder` | `{"initial": path}` | Native folder dialog. `{"path": ""}` when cancelled |

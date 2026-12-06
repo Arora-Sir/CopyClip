@@ -74,6 +74,17 @@ pub fn autostart_command(value_name: &str) -> Option<String> {
     Some(String::from_utf16_lossy(&buf[..n]))
 }
 
+/// True when Windows is set to a light app theme. Unreadable or missing means dark, which is also the safer first frame at night.
+pub fn apps_use_light_theme() -> bool {
+    let key = wide(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+    let name = wide("AppsUseLightTheme");
+    let mut value: u32 = 0;
+    let mut size = 4u32;
+    let rc =
+        unsafe { RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), RRF_RT_REG_DWORD, std::ptr::null_mut(), &mut value as *mut u32 as _, &mut size) };
+    rc == 0 && value != 0
+}
+
 /// A job object that kills every process in it when the last handle closes, so the worker dies with its supervisor.
 pub struct KillOnCloseJob(HANDLE);
 

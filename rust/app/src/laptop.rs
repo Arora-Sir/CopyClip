@@ -214,6 +214,13 @@ impl WindowsNode {
         }
     }
 
+    /// Give the hub a clip the person just put on the clipboard from the window, as if the watcher had seen a local copy.
+    fn route_local_copy(&self, p: ClipPayload) {
+        if let Some(s) = self.sink.lock().unwrap().clone() {
+            s.on_clip(p);
+        }
+    }
+
     fn stamp_own_write(&self) {
         *self.own_seq.lock().unwrap() = Some(copyclip_platform::clipboard::sequence_number());
     }
@@ -350,19 +357,27 @@ impl ClipboardNode for WindowsNode {
     fn read_text(&self) -> Option<String> {
         copyclip_platform::clipboard::read_text().ok().flatten()
     }
-    /// From Activity: a person asked for it, so it is not synced anywhere.
+    /// From Activity: a person asked for it, so it counts as a local copy.
+    /// NOTE: The write is stamped as our own so the watcher does not read it back, and the clip is handed to the hub directly. With "copy again to refresh" on, the hub resends it to every device, like copying the same text twice.
     fn copy_text(&self, text: &str) -> Result<(), String> {
-        let _w = self.write_lock.lock().unwrap();
-        copyclip_platform::clipboard::write_text(text).map_err(|e| e.to_string())?;
-        self.stamp_own_write();
+        {
+            let _w = self.write_lock.lock().unwrap();
+            copyclip_platform::clipboard::write_text(text).map_err(|e| e.to_string())?;
+            self.stamp_own_write();
+        }
+        self.route_local_copy(ClipPayload::from_text(text, &self.name));
         Ok(())
     }
     fn copy_file(&self, path: &Path, mime: &str) -> Result<(), String> {
         let data = std::fs::read(path).map_err(|e| e.to_string())?;
         let exclude = self.saver.storage.lock().unwrap().exclude_from_history;
-        let _w = self.write_lock.lock().unwrap();
-        copyclip_platform::clipboard::write_image(&data, mime, exclude).map_err(|e| e.to_string())?;
-        self.stamp_own_write();
+        {
+            let _w = self.write_lock.lock().unwrap();
+            copyclip_platform::clipboard::write_image(&data, mime, exclude).map_err(|e| e.to_string())?;
+            self.stamp_own_write();
+        }
+        // Not saved again: the picture is already on disk, and the hub only routes it.
+        self.route_local_copy(ClipPayload::new(mime, data, &self.name));
         Ok(())
     }
 }

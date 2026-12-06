@@ -34,6 +34,7 @@ in real use, not merely when a test passes.
 | [BUG-024](BUG-024-logs-screen-scroll-jump-and-preview-clips.md) | Logs screen jumped on open, startup warning top right, small preview images synced as clips | Low | **FIXED IN CODE, OPEN until everyday use** |
 | [BUG-025](BUG-025-tray-window-takes-up-to-26-seconds-to-open.md) | Tray click sometimes needed 16 to 26 s to show the window: a lingering Brave process swallowed the launch and the launcher waited out a fixed 12 s per browser | Medium | **FIXED IN CODE with tests, OPEN until everyday use** |
 | [BUG-026](BUG-026-push-and-stream-handshake-never-checked-the-server.md) | The push and direct-stream handshakes let the server skip proving the key, so a rogue listener could receive a clip | Medium (security) | **FIXED, verified live on phone, tablet (2026-11-25) and Pixel (2026-12-05)** |
+| [BUG-028](BUG-028-activity-copy-never-resent-to-devices.md) | The copy button in Overview and Activity put the clip on this PC only and never resent it to the devices, even with Copy again to refresh on | Low | **FIXED IN CODE, checked on the real hub with text, OPEN until everyday use** |
 | [BUG-027](BUG-027-reconnect-catch-up-read-counted-as-a-re-copy.md) | The clip a device re-reports after a reconnect counted as a re-copy and could overwrite a newer laptop clip | Medium | **FIXED, confirmed in real use 2026-12-04 (0 re-copies in 11 reconnects and 52 unlocks)** |
 
 ## Companion files

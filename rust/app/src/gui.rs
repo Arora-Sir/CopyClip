@@ -10,13 +10,21 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::window::{Effect, EffectsBuilder};
+use tauri::window::{Color, Effect, EffectsBuilder};
 use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 use crate::service::Service;
 
 const LOG: &str = "copyclip.tray";
 const CLICK_DEBOUNCE: Duration = Duration::from_millis(600);
+/// The solid colour behind the page, matching the app theme in app.css, so the first frame is never white.
+fn first_frame_color() -> Color {
+    if copyclip_platform::shell::apps_use_light_theme() {
+        Color(0xec, 0xee, 0xf2, 0xff)
+    } else {
+        Color(0x19, 0x19, 0x1c, 0xff)
+    }
+}
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
 
@@ -44,6 +52,20 @@ pub fn quit() {
     }
 }
 
+/// Show or hide the quick flyout. Safe from any thread, used by the flyout hotkey.
+pub fn toggle_flyout() {
+    let Some(app) = APP.get() else { return };
+    let app2 = app.clone();
+    let _ = app.run_on_main_thread(move || show_flyout(&app2, None));
+}
+
+/// Refresh the tray tooltip and menu now, for example after a hotkey paused sync. Safe from any thread.
+pub fn refresh() {
+    let Some(app) = APP.get() else { return };
+    let app2 = app.clone();
+    let _ = app.run_on_main_thread(move || refresh_tray(&app2));
+}
+
 fn shell_state(app: &AppHandle) -> Arc<Shell> {
     app.state::<Arc<Shell>>().inner().clone()
 }
@@ -63,6 +85,7 @@ fn show_main(app: &AppHandle, route: &str) {
         .inner_size(1120.0, 760.0)
         .min_inner_size(760.0, 520.0)
         .center()
+        .background_color(first_frame_color())
         .transparent(true)
         .effects(EffectsBuilder::new().effect(Effect::Mica).build())
         .build();
@@ -87,6 +110,7 @@ fn show_flyout(app: &AppHandle, at: Option<(f64, f64)>) {
         .resizable(false)
         .skip_taskbar(true)
         .always_on_top(true)
+        .background_color(first_frame_color())
         .transparent(true)
         .effects(EffectsBuilder::new().effect(Effect::Acrylic).build());
     if let Some((px, py)) = at {
@@ -252,6 +276,7 @@ pub fn run(shell: Shell) {
         .setup(move |app| {
             let handle = app.handle().clone();
             let _ = APP.set(handle.clone());
+            crate::hotkeys::start(shell.service.clone());
             let menu = build_menu(&handle)?;
             let lc = last_click.clone();
             let mut tray = TrayIconBuilder::with_id("main")

@@ -104,6 +104,13 @@ The Rust exe accepts the same flags, plus `--worker` (internal), `--import <fold
 
 A config with a flat `device` and no `devices` (version 1) is migrated in memory to one device named `phone`.
 
+Settings only the Rust hub knows. The Python hub ignores them, so a rollback keeps working, and they stay out of the Python parity lists.
+
+| Key | Default | Values | Applied |
+| --- | --- | --- | --- |
+| `hotkeys` | on, four bindings, no sending | `{"enabled", "allow_egress", "bindings": [{"id", "keys", "action", "args"}]}`, see docs/rust/HOTKEYS-AND-SHARE-PLAN.md and ADR 0009 | live |
+| `devices[].availability` | `"always"` | `always` or `occasional`, see ADR 0010 | live |
+
 ## State and log files
 
 | File | Content | Written |

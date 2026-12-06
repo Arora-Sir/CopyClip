@@ -9,6 +9,11 @@
 <title>CopyClip</title>
 <link rel="icon" type="image/png" sizes="256x256" href="/icon.png">
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
+<style>
+/* First paint before app.js runs: a solid themed colour, never the browser's white. app.js sets data-host or data-theme at once, which hands over to app.css. */
+html:not([data-host]):not([data-theme]) { background: #19191c; }
+@media (prefers-color-scheme: light) { html:not([data-host]):not([data-theme]) { background: #eceef2; } }
+</style>
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
