@@ -65,6 +65,10 @@ The daemon serves the window and a JSON API on one loopback port. The window is 
 | POST `/api/folders/open` | `{"which": "screenshots", "camera", "logs" or "device:<name>"}` | Opens Explorer. `{"opened": path}` |
 | POST `/api/send-clipboard` | | Sends this PC's current text to every device. `{"sent": chars}` |
 | POST `/api/pick-folder` | `{"initial": path}` | Native folder dialog. `{"path": ""}` when cancelled |
+| POST `/api/pick-file` | `{"save": bool, "suggested": name}` | Native dialog for a `.ccbackup` file. `{"path": ""}` when cancelled, 501 in headless mode. Rust only, like the three rows below (ADR 0011) |
+| POST `/api/backup/export` | `{"path", "password"?, "include_logs"?, "ui"?}` | Writes the backup. 400 unless the path is absolute and ends in `.ccbackup`, 422 for a short password. `{"saved", "path", "protected", "has_pairing_key", "log_files"}` |
+| POST `/api/backup/preview` | `{"path", "password"?}` | Changes nothing. `{"state": "needs_password"}`, `{"state": "wrong_password"}` or `{"state": "ready", "summary"}`. 422 for a damaged file or invalid settings |
+| POST `/api/backup/restore` | `{"path", "password"?}` | Keeps a copy of the old settings and key, writes the new ones and restarts. `{"restored", "restarting", "ui", "safety_copy", "pairing_key_restored"}`, 422 with nothing changed on any failure |
 | POST `/api/ui/open` | `{"route": screen}` | Opens or focuses the window. 501 in headless mode |
 | POST `/api/ping` | | Marks the window as connected for 15 s |
 | POST `/api/restart` | | Starts a replacement daemon that takes over, after 0.3 s |

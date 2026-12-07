@@ -267,6 +267,7 @@ pub fn run(opts: Options) -> i32 {
             }
         })),
         pick_folder: if headless { None } else { Some(Box::new(copyclip_platform::shell::pick_folder)) },
+        pick_file: if headless { None } else { Some(Box::new(copyclip_platform::shell::pick_backup_file)) },
         autostart: if headless { None } else { Some(Box::new(apply_autostart)) },
     };
     if !headless {

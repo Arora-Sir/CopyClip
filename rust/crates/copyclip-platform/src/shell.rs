@@ -230,6 +230,36 @@ pub fn pick_folder(initial: &str) -> Option<String> {
     }
 }
 
+/// The native save or open dialog for a CopyClip backup file. None when cancelled.
+pub fn pick_backup_file(save: bool, suggested: &str) -> Option<String> {
+    use windows::core::{w, HSTRING};
+    use windows::Win32::System::Com::*;
+    use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
+    use windows::Win32::UI::Shell::*;
+    let filter = [COMDLG_FILTERSPEC { pszName: w!("CopyClip backup (*.ccbackup)"), pszSpec: w!("*.ccbackup") }];
+    // SAFETY: every pointer handed to the dialog outlives the calls, and the returned path is freed after copying.
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let dialog: IFileDialog = if save {
+            CoCreateInstance::<_, IFileSaveDialog>(&FileSaveDialog, None, CLSCTX_INPROC_SERVER).ok()?.into()
+        } else {
+            CoCreateInstance::<_, IFileOpenDialog>(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?.into()
+        };
+        dialog.SetOptions(dialog.GetOptions().ok()? | FOS_FORCEFILESYSTEM).ok()?;
+        dialog.SetFileTypes(&filter).ok()?;
+        let _ = dialog.SetDefaultExtension(w!("ccbackup"));
+        let _ = dialog.SetTitle(&HSTRING::from(if save { "Save a CopyClip backup" } else { "Choose a CopyClip backup" }));
+        if save && !suggested.is_empty() {
+            let _ = dialog.SetFileName(&HSTRING::from(suggested));
+        }
+        dialog.Show(None).ok()?;
+        let path = dialog.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let s = path.to_string().ok();
+        CoTaskMemFree(Some(path.0 as _));
+        s
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

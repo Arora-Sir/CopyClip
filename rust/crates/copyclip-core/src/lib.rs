@@ -4,6 +4,7 @@
 
 pub mod activity;
 pub mod b64;
+pub mod backup;
 pub mod baseline;
 pub mod config;
 pub mod dedup;

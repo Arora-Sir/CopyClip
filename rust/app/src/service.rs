@@ -16,6 +16,8 @@ use serde_json::{json, Map, Value};
 
 use crate::push::PushListener;
 
+mod backup;
+
 const LOG: &str = "copyclip.service";
 const LOG_TAIL_BYTES: u64 = 768 * 1024;
 pub const SCREENS: [&str; 5] = ["overview", "devices", "activity", "logs", "settings"];
@@ -41,12 +43,14 @@ type Hook = Box<dyn Fn(&str) + Send + Sync>;
 type Action = Box<dyn Fn() + Send + Sync>;
 type FolderPicker = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
 type Toggle = Box<dyn Fn(bool) + Send + Sync>;
+type FilePicker = Box<dyn Fn(bool, &str) -> Option<String> + Send + Sync>;
 
 pub struct Hooks {
     pub open_window: Option<Hook>,
     pub quit: Option<Action>,
     pub restart: Option<Action>,
     pub pick_folder: Option<FolderPicker>,
+    pub pick_file: Option<FilePicker>,
     pub autostart: Option<Toggle>,
 }
 

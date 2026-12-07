@@ -237,6 +237,9 @@
   async function doRestart() {
     if (!await confirmBox({ title: "Restart CopyClip?", body: "Syncing pauses for a few seconds. A new window opens when it is back.", confirm: "Restart" })) return;
     try { await api("POST", "/api/restart", {}); } catch (e) { return toast(e.message, "er"); }
+    showRestarting();
+  }
+  function showRestarting() {
     fill(document.body, h("p", { style: "padding:32px", text: "CopyClip is restarting. A new window will open in a moment. You can close this one." }));
     setTimeout(() => window.close(), 1500);
   }
@@ -759,6 +762,123 @@
     return wrap;
   }
 
+  // ---------------------------------------------------------- backup, restore
+  const errorText = (e) => (e.problems && e.problems.length ? e.problems.join(". ") : e.message);
+  // Password hashing takes a moment, so the button shows that it is working and cannot be pressed twice.
+  async function busy(button, label, work) {
+    const was = button.textContent;
+    button.disabled = true; button.textContent = label;
+    try { return await work(); } finally { button.disabled = false; button.textContent = was; }
+  }
+
+  function backupDialog() {
+    dialog((dlg) => {
+      const first = h("input", { class: "in", type: "password", autocomplete: "new-password", "aria-label": "Password" });
+      const again = h("input", { class: "in", type: "password", autocomplete: "new-password", "aria-label": "Repeat the password" });
+      const errBox = h("div", { class: "err", role: "alert", hidden: true });
+      let logs = false;
+      const complain = (text) => { errBox.hidden = false; fill(errBox, icon("alert", "sm"), text); };
+      const save = async (ev) => {
+        const button = ev.currentTarget;
+        errBox.hidden = true;
+        const password = first.value;
+        if (password && password.length < 8) return complain("The password needs at least 8 characters.");
+        if (password !== again.value) return complain("The two passwords do not match.");
+        try {
+          const day = new Date().toISOString().slice(0, 10);
+          const { path } = await api("POST", "/api/pick-file", { save: true, suggested: `CopyClip-backup-${day}.ccbackup` });
+          if (!path) return;
+          let theme = "system";
+          try { theme = localStorage.getItem("cc_theme") || "system"; } catch (_) { /* storage blocked */ }
+          const r = await busy(button, "Saving...", () => api("POST", "/api/backup/export", { path, password, include_logs: logs, ui: { theme } }));
+          dlg.close();
+          toast(r.has_pairing_key ? "Backup saved, encrypted, with the pairing key" : "Backup saved without the pairing key");
+        } catch (e) { complain(errorText(e)); }
+      };
+      dlg.append(
+        h("div", { class: "dlg-h" }, h("h1", { text: "Back up CopyClip" }), h("div", { class: "hint", text: "Settings, devices and shortcuts in one file." })),
+        h("div", { class: "dlg-b" },
+          h("label", { class: "f" }, "Password (recommended)", first, h("span", { class: "hint", text: "With a password the file is encrypted and carries the pairing key. Without one it is readable by anyone and has no key. A forgotten password cannot be recovered." })),
+          h("label", { class: "f" }, "Repeat the password", again),
+          h("div", { class: "row", style: "justify-content:space-between" },
+            h("div", {}, h("b", { style: "font-weight:500;font-size:13px", text: "Include logs" }), h("div", { class: "hint", text: "Diagnostic lines, with device addresses. No copied text." })),
+            switchBtn(logs, "Include logs", (v) => { logs = v; })),
+          errBox),
+        h("div", { class: "dlg-f" },
+          h("button", { class: "btn", text: "Cancel", onclick: () => dlg.close() }),
+          h("button", { class: "btn pri", text: "Choose where to save", onclick: save })));
+    });
+  }
+
+  function askBackupPassword(path) {
+    return new Promise((resolve) => {
+      dialog((dlg) => {
+        let result = null;
+        const input = h("input", { class: "in", type: "password", autocomplete: "current-password", "aria-label": "Backup password" });
+        const errBox = h("div", { class: "err", role: "alert", hidden: true });
+        const button = h("button", { class: "btn pri", text: "Open", onclick: () => open() });
+        const open = async () => {
+          if (!input.value || button.disabled) return;
+          try {
+            const r = await busy(button, "Opening...", () => api("POST", "/api/backup/preview", { path, password: input.value }));
+            if (r.state === "ready") { result = { password: input.value, summary: r.summary }; return dlg.close(); }
+            errBox.hidden = false; fill(errBox, icon("alert", "sm"), "Wrong password, or the file was changed.");
+          } catch (e) { errBox.hidden = false; fill(errBox, icon("alert", "sm"), errorText(e)); }
+        };
+        input.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });
+        dlg.append(
+          h("div", { class: "dlg-h" }, h("h1", { text: "This backup is protected" })),
+          h("div", { class: "dlg-b" }, h("label", { class: "f" }, "Password", input), errBox),
+          h("div", { class: "dlg-f" },
+            h("button", { class: "btn", text: "Cancel", onclick: () => dlg.close() }),
+            button));
+        dlg.addEventListener("close", () => resolve(result));
+      });
+    });
+  }
+
+  function backupFacts(m) {
+    const when = m.created ? new Date(m.created * 1000).toLocaleString() : "an unknown date";
+    const lines = [`Made ${when} by CopyClip ${m.app_version || "(unknown version)"}.`,
+      m.devices.length ? "Devices: " + m.devices.map((d) => `${d.name} (${d.address})`).join(", ") + "." : "No devices.",
+      m.shortcuts === null ? "Shortcuts: the defaults." : `Shortcuts: ${m.shortcuts}.`,
+      m.has_pairing_key ? "Pairing key: included, it replaces this PC's key." : "Pairing key: not included, this PC keeps its own."];
+    if (m.screenshot_folder) lines.push(`Screenshot folder: ${m.screenshot_folder}.`);
+    if (m.shortcuts_may_send) lines.push("A shortcut is allowed to send your clipboard to devices.");
+    if (m.syncs_sensitive) lines.push("Passwords and other sensitive clips are synced.");
+    lines.push("Restore only a file you made yourself. Your clipboard will be sent to the devices listed above. A copy of the current settings is kept, and CopyClip restarts.");
+    return lines;
+  }
+
+  async function restoreBackup() {
+    try {
+      const { path } = await api("POST", "/api/pick-file", { save: false });
+      if (!path) return;
+      let password = "";
+      let preview = await api("POST", "/api/backup/preview", { path });
+      if (preview.state === "needs_password") {
+        const opened = await askBackupPassword(path);
+        if (!opened) return;
+        ({ password } = opened);
+        preview = { state: "ready", summary: opened.summary };
+      }
+      if (!await confirmBox({ title: "Replace your settings with this backup?", body: backupFacts(preview.summary), confirm: "Restore and restart", danger: true })) return;
+      const r = await api("POST", "/api/backup/restore", { path, password });
+      if (r.ui && r.ui.theme) applyTheme(r.ui.theme);
+      if (r.restarting) showRestarting(); else toast("Restored. Restart CopyClip to apply it.");
+    } catch (e) { toast(errorText(e), "er"); }
+  }
+
+  function backupGroup() {
+    // Only the Rust build reports shortcuts, and only it has these actions.
+    if (!S.status || S.status.hotkeys === undefined) return null;
+    return h("div", { class: "setgroup" }, h("h2", { text: "Backup and restore" }), h("section", { class: "card" },
+      h("div", { class: "sr" }, h("div", { class: "tx" }, h("b", { text: "Back up" }), h("span", { text: "Save settings, devices and shortcuts to one file, with a password and logs if you want them." })),
+        h("button", { class: "btn", text: "Back up...", onclick: backupDialog })),
+      h("div", { class: "sr" }, h("div", { class: "tx" }, h("b", { text: "Restore" }), h("span", { text: "Replace the settings on this PC with a backup. You see what is in it first." })),
+        h("button", { class: "btn", text: "Restore...", onclick: restoreBackup }))));
+  }
+
   function settingsScreen() {
     const cfg = S.config.config;
     const restartKeys = new Set(S.config.restart_keys);
@@ -916,7 +1036,8 @@
         numRow("ack_timeout_s", "Wait for a device to confirm a write", "Longer is more forgiving on a slow network.", { unit: "seconds", width: 80, int: false, min: 0.5 }),
         textRow("hub_ip", "This PC's address for devices", "Leave empty to detect the Tailscale address automatically.", "100.x.x.x", 180),
         selRow("log_level", "Log detail", "Debug shows every routing step and grows the log fast.", [["DEBUG", "Debug"], ["INFO", "Info"], ["WARNING", "Warnings"], ["ERROR", "Errors only"]]),
-        keyRow));
+        keyRow),
+      backupGroup());
     refresh(); deps();
     return page;
   }
