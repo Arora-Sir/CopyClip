@@ -20,7 +20,7 @@ Three starts of an isolated debug build with the window visible from creation an
 With the final fix, saved first frames showed the complete interface, on the isolated build and on the installed one (`main window shown after 1524 ms (page painted)`).
 
 ## Fix
-Each window is built hidden, cloaked with `DWMWA_CLOAK`, then shown, so it draws out of sight. `CalculateNativeWinOcclusion` is disabled in the engine arguments so the drawing happens. The page skips its entrance animation on the first screen and sets its title to `CopyClip ready` after two drawn frames, and the shell uncloaks on that title. A 5 second fallback uncloaks a window whose page never reports. The flyout ignores a focus loss while it is still cloaked, which a first version of this fix did not, and that version closed the flyout before it was ever seen.
+Each window is built hidden, cloaked with `DWMWA_CLOAK`, then shown, so it draws out of sight. `CalculateNativeWinOcclusion` is disabled in the engine arguments so the drawing happens. The page skips its entrance animation on the first screen and sets its title to `CopyClip ready` after two drawn frames, and the shell uncloaks on that title. A 5 second fallback uncloaks a window whose page never reports. The flyout ignores a focus loss while it is still cloaked, which a first version of this fix did not, and that version closed the flyout before it was ever seen. A second version focused the window again when it appeared, which took focus off the page, and the flyout then stayed open after focus moved to another window. Measured on 2026-12-07: no focus event for 12 seconds with that call, and the flyout closed 0.19 s after the focus change without it.
 
 ## Limits
 - The time from click to window is unchanged. The window now appears later and complete.
@@ -28,5 +28,4 @@ Each window is built hidden, cloaked with `DWMWA_CLOAK`, then shown, so it draws
 - Disabling occlusion calculation means a window covered by another window keeps drawing. Windows are destroyed on close, so a closed window costs nothing.
 
 ## Not verified
-- Closing the flyout by clicking outside it, on the new build.
 - A second monitor.

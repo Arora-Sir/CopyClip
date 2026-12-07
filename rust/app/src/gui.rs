@@ -83,10 +83,10 @@ fn set_cloaked(win: &WebviewWindow, cloaked: bool) {
 }
 
 /// Bring a cloaked window into sight, once.
+// NOTE: The window already has focus from `build_cloaked`, and focusing again here takes focus off the page, so the flyout never hears that it lost focus.
 fn reveal(win: &WebviewWindow, waiting: &AtomicBool, opened: Instant, why: &str) {
     if waiting.swap(false, Ordering::SeqCst) {
         set_cloaked(win, false);
-        let _ = win.set_focus();
         log::info!(target: LOG, "{} window shown after {} ms ({why})", win.label(), opened.elapsed().as_millis());
     }
 }
