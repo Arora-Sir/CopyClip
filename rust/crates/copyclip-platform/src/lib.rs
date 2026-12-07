@@ -7,6 +7,8 @@ pub mod image;
 #[cfg(windows)]
 pub mod clipboard;
 #[cfg(windows)]
+pub mod hotkey;
+#[cfg(windows)]
 pub mod instance;
 #[cfg(windows)]
 pub mod shell;

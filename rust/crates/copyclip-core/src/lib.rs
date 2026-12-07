@@ -4,12 +4,15 @@
 
 pub mod activity;
 pub mod b64;
+pub mod backup;
 pub mod baseline;
 pub mod config;
 pub mod dedup;
 pub mod domain;
 pub mod fold;
+pub mod folders;
 pub mod fsutil;
+pub mod hotkeys;
 pub mod hub;
 pub mod imagemeta;
 pub mod model;

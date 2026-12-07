@@ -68,7 +68,7 @@ impl ControlServer {
             token: token.clone(),
             port,
             ui_dir: find_ui_dir(),
-            device_action: Regex::new(r"^/api/devices/([\w\-]{1,32})/(pause|resume|reconnect)$").unwrap(),
+            device_action: Regex::new(r"^/api/devices/([\w\-]{1,32})/(pause|resume|reconnect|availability)$").unwrap(),
             device_item: Regex::new(r"^/api/devices/([\w\-]{1,32})$").unwrap(),
             activity_item: Regex::new(r"^/api/activity/(\d{1,12})/(image|copy)$").unwrap(),
         });
@@ -291,6 +291,8 @@ fn route(ctx: &Ctx, method: &Method, path: &str, q: &Map<String, Value>, body: &
                 )),
                 "/api/logs" => ok(s.logs(qs("level").unwrap_or("ALL"), qs("device"), qs("q"), int_param(q, "limit", 400, 1, 2000) as usize)),
                 "/api/config" => ok(s.get_config()),
+                "/api/hotkeys" => ok(s.hotkeys_get()),
+                "/api/folders" => ok(s.folders()),
                 "/api/key" => ok(s.key_info(qs("reveal") == Some("1"))),
                 _ => None,
             }
@@ -298,6 +300,9 @@ fn route(ctx: &Ctx, method: &Method, path: &str, q: &Map<String, Value>, body: &
         Method::Put => {
             if path == "/api/config" {
                 return ok(s.put_config(body));
+            }
+            if path == "/api/hotkeys" {
+                return ok(s.hotkeys_put(body));
             }
             let c = ctx.device_item.captures(path)?;
             let dev = body.get("device").and_then(Value::as_object).cloned().unwrap_or_else(|| body.clone());
@@ -317,6 +322,7 @@ fn route(ctx: &Ctx, method: &Method, path: &str, q: &Map<String, Value>, body: &
             if let Some(c) = ctx.device_action.captures(path) {
                 return ok(match &c[2] {
                     "reconnect" => s.reconnect(if &c[1] == "all" { None } else { Some(&c[1]) }),
+                    "availability" => s.device_availability(&c[1], body.get("availability").and_then(Value::as_str).unwrap_or("")),
                     action => s.device_pause(&c[1], action == "pause"),
                 });
             }
@@ -345,6 +351,10 @@ fn route(ctx: &Ctx, method: &Method, path: &str, q: &Map<String, Value>, body: &
                 "/api/restart" => ok(s.restart()),
                 "/api/quit" => ok(s.quit()),
                 "/api/pick-folder" => ok(s.pick_folder(&bs("initial"))),
+                "/api/pick-file" => ok(s.pick_file(body.get("save").and_then(Value::as_bool).unwrap_or(false), &bs("suggested"))),
+                "/api/backup/export" => ok(s.backup_export(body)),
+                "/api/backup/preview" => ok(s.backup_preview(body)),
+                "/api/backup/restore" => ok(s.backup_restore(body)),
                 "/api/ui/open" => ok(s.open_window(body.get("route").and_then(Value::as_str).unwrap_or("overview"))),
                 _ => None,
             }

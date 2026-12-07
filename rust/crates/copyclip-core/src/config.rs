@@ -46,8 +46,11 @@ pub const HOT_RELOADABLE: [&str; 23] = [
     "tray_left_click",
 ];
 
+/// Settings only the Rust hub knows. They stay out of HOT_RELOADABLE and the defaults, which are checked against the Python hub's vectors, and the Python hub ignores them.
+pub const RUST_HOT_RELOADABLE: [&str; 1] = ["hotkeys"];
+
 pub fn is_hot_reloadable(key: &str) -> bool {
-    HOT_RELOADABLE.contains(&key)
+    HOT_RELOADABLE.contains(&key) || RUST_HOT_RELOADABLE.contains(&key)
 }
 
 pub fn default_config() -> Map<String, Value> {
@@ -363,6 +366,11 @@ fn validate_devices(cfg: &Map<String, Value>) -> Vec<String> {
                 p.push(format!("{label}: enabled must be true or false"));
             }
         }
+        if let Some(v) = dev.get("availability") {
+            if !matches!(v, Value::String(s) if s == "always" || s == "occasional") {
+                p.push(format!("{label}: availability must be 'always' or 'occasional'"));
+            }
+        }
         if let Some(v) = dev.get("label") {
             let ok = matches!(v, Value::String(s) if s.chars().count() <= 60);
             if !ok {
@@ -632,6 +640,21 @@ mod tests {
         assert!(text.contains("\\u00e9"), "non-ASCII escaped like Python");
         let again = load_config(&path, true).unwrap();
         assert_eq!(again["zeta"], 1);
+    }
+
+    #[test]
+    fn availability_is_always_or_occasional() {
+        let dev = |a: Value| {
+            let raw: Map<String, Value> = json!({"devices": [{"name": "pixel", "device": "100.1.1.1:5555", "availability": a}]}).as_object().unwrap().clone();
+            validate(&with_defaults(&raw))
+        };
+        assert!(dev(json!("always")).is_empty());
+        assert!(dev(json!("occasional")).is_empty());
+        for bad in [json!("sometimes"), json!(true), json!(1), json!(null)] {
+            let problems = dev(bad.clone());
+            assert_eq!(problems.len(), 1, "{bad}: {problems:?}");
+            assert!(problems[0].contains("availability must be"));
+        }
     }
 
     #[test]

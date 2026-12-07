@@ -31,6 +31,8 @@ The window is a browser talking to the tray over loopback. The rules that keep o
 
 The token is also stored in `state/control.json` for `copyclip.py --status`. The tray locks that file to your Windows user and SYSTEM before it writes the token, and locks `copyclip.key` the same way at every start (`windows_app/fileacl.py`, tested in `tests/unit/test_fileacl.py`). Other accounts on the PC cannot read either file. Any program running as you can, which is the same exposure as the clipboard itself.
 
+A settings backup holds your device addresses, and with a password it also holds the pairing key, encrypted. A backup without a password is readable and never holds the key. Restore only a file you made yourself, because a restore sends your clipboard to the devices listed in it. A restore never takes the `adb` program path from the file (`docs/adr/0011-backup-file-and-restore.md`).
+
 ## On the devices
 
 The helper keeps its settings, including the shared key, in `/data/local/tmp/copyclip_conf.json` so it can start again after a restart. The file is readable and writable by the shell user only (mode 0600), written through a temp file that is locked down before the key goes in. Ordinary apps cannot open it.

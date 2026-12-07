@@ -74,6 +74,27 @@ pub fn autostart_command(value_name: &str) -> Option<String> {
     Some(String::from_utf16_lossy(&buf[..n]))
 }
 
+/// Cloak or uncloak a top level window. A cloaked window is not on screen but keeps drawing.
+pub fn set_window_cloaked(hwnd: isize, cloaked: bool) {
+    use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_CLOAK};
+    let value: i32 = cloaked.into();
+    // SAFETY: the attribute reads one BOOL from a live local, and Windows rejects a stale window handle with an error code.
+    unsafe {
+        DwmSetWindowAttribute(hwnd as _, DWMWA_CLOAK as u32, (&value as *const i32).cast(), std::mem::size_of::<i32>() as u32);
+    }
+}
+
+/// True when Windows is set to a light app theme. Unreadable or missing means dark, which is also the safer first frame at night.
+pub fn apps_use_light_theme() -> bool {
+    let key = wide(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+    let name = wide("AppsUseLightTheme");
+    let mut value: u32 = 0;
+    let mut size = 4u32;
+    let rc =
+        unsafe { RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), RRF_RT_REG_DWORD, std::ptr::null_mut(), &mut value as *mut u32 as _, &mut size) };
+    rc == 0 && value != 0
+}
+
 /// A job object that kills every process in it when the last handle closes, so the worker dies with its supervisor.
 pub struct KillOnCloseJob(HANDLE);
 
@@ -203,6 +224,36 @@ pub fn pick_folder(initial: &str) -> Option<String> {
         dialog.Show(None).ok()?;
         let item = dialog.GetResult().ok()?;
         let path = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let s = path.to_string().ok();
+        CoTaskMemFree(Some(path.0 as _));
+        s
+    }
+}
+
+/// The native save or open dialog for a CopyClip backup file. None when cancelled.
+pub fn pick_backup_file(save: bool, suggested: &str) -> Option<String> {
+    use windows::core::{w, HSTRING};
+    use windows::Win32::System::Com::*;
+    use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
+    use windows::Win32::UI::Shell::*;
+    let filter = [COMDLG_FILTERSPEC { pszName: w!("CopyClip backup (*.ccbackup)"), pszSpec: w!("*.ccbackup") }];
+    // SAFETY: every pointer handed to the dialog outlives the calls, and the returned path is freed after copying.
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let dialog: IFileDialog = if save {
+            CoCreateInstance::<_, IFileSaveDialog>(&FileSaveDialog, None, CLSCTX_INPROC_SERVER).ok()?.into()
+        } else {
+            CoCreateInstance::<_, IFileOpenDialog>(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?.into()
+        };
+        dialog.SetOptions(dialog.GetOptions().ok()? | FOS_FORCEFILESYSTEM).ok()?;
+        dialog.SetFileTypes(&filter).ok()?;
+        let _ = dialog.SetDefaultExtension(w!("ccbackup"));
+        let _ = dialog.SetTitle(&HSTRING::from(if save { "Save a CopyClip backup" } else { "Choose a CopyClip backup" }));
+        if save && !suggested.is_empty() {
+            let _ = dialog.SetFileName(&HSTRING::from(suggested));
+        }
+        dialog.Show(None).ok()?;
+        let path = dialog.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
         let s = path.to_string().ok();
         CoTaskMemFree(Some(path.0 as _));
         s

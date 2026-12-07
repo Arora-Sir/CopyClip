@@ -16,6 +16,8 @@ use serde_json::{json, Map, Value};
 
 use crate::push::PushListener;
 
+mod backup;
+
 const LOG: &str = "copyclip.service";
 const LOG_TAIL_BYTES: u64 = 768 * 1024;
 pub const SCREENS: [&str; 5] = ["overview", "devices", "activity", "logs", "settings"];
@@ -41,12 +43,14 @@ type Hook = Box<dyn Fn(&str) + Send + Sync>;
 type Action = Box<dyn Fn() + Send + Sync>;
 type FolderPicker = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
 type Toggle = Box<dyn Fn(bool) + Send + Sync>;
+type FilePicker = Box<dyn Fn(bool, &str) -> Option<String> + Send + Sync>;
 
 pub struct Hooks {
     pub open_window: Option<Hook>,
     pub quit: Option<Action>,
     pub restart: Option<Action>,
     pub pick_folder: Option<FolderPicker>,
+    pub pick_file: Option<FilePicker>,
     pub autostart: Option<Toggle>,
 }
 
@@ -120,6 +124,11 @@ fn level_rank(l: &str) -> u32 {
     }
 }
 
+/// Where synced screenshots go when the settings name no folder.
+fn default_screenshot_base() -> PathBuf {
+    PathBuf::from(std::env::var("USERPROFILE").unwrap_or_default()).join("Pictures").join("Screenshots").join("Temporary Screenshots")
+}
+
 impl Service {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
@@ -175,6 +184,7 @@ impl Service {
                 });
                 info["label"] = json!(label);
                 info["enabled"] = dev.get("enabled").cloned().unwrap_or(json!(true));
+                info["availability"] = dev.get("availability").cloned().unwrap_or(json!("always"));
             }
         }
         let targets: Vec<String> = s["outbox"]
@@ -184,6 +194,7 @@ impl Service {
         s["outbox_targets"] = json!(targets);
         s["paused_until"] = json!(*self.paused_until.lock().unwrap());
         s["version"] = json!(crate::VERSION);
+        s["hotkeys"] = crate::hotkeys::summary();
         s["pid"] = json!(std::process::id());
         s["ui_connected"] = json!(now() - *self.ui_last_ping.lock().unwrap() < 15.0);
         let nav = self.nav.lock().unwrap().clone();
@@ -299,9 +310,47 @@ impl Service {
         Ok(json!({"config": self.cfg_or_defaults(), "restart_keys": restart, "defaults": config::default_config()}))
     }
 
+    /// The hotkey settings as the window shows them, with the state of every key and the actions that can be bound.
+    pub fn hotkeys_get(&self) -> Reply {
+        let cfg = self.cfg_or_defaults();
+        let (parsed, problems) = copyclip_core::hotkeys::parse_config(cfg.get("hotkeys"));
+        Ok(json!({
+            "available": crate::hotkeys::available(),
+            "config": copyclip_core::hotkeys::to_value(&parsed),
+            "problems": problems,
+            "status": crate::hotkeys::statuses(),
+            "actions": copyclip_core::hotkeys::registry_value(),
+            "defaults": copyclip_core::hotkeys::default_hotkeys(),
+            "last": crate::hotkeys::last(),
+        }))
+    }
+
+    /// Change some of the hotkey settings. The whole result is validated first, so a bad key never reaches the file.
+    pub fn hotkeys_put(&self, patch: &Map<String, Value>) -> Reply {
+        if patch.is_empty() {
+            return Err(ServiceError::bad("send a JSON object with the hotkey settings to change"));
+        }
+        let cfg = self.cfg_or_defaults();
+        let (current, _) = copyclip_core::hotkeys::parse_config(cfg.get("hotkeys"));
+        let mut merged = copyclip_core::hotkeys::to_value(&current).as_object().cloned().unwrap_or_default();
+        for (k, v) in patch {
+            merged.insert(k.clone(), v.clone());
+        }
+        let mut change = Map::new();
+        change.insert("hotkeys".into(), Value::Object(merged));
+        self.put_config(&change)?;
+        self.hotkeys_get()
+    }
+
     pub fn put_config(&self, patch: &Map<String, Value>) -> Reply {
         if patch.is_empty() {
             return Err(ServiceError::bad("send a JSON object with the settings to change"));
+        }
+        if let Some(h) = patch.get("hotkeys") {
+            let problems = copyclip_core::hotkeys::validate(h);
+            if !problems.is_empty() {
+                return Err(ServiceError { status: 422, message: "some settings are not valid".into(), problems });
+            }
         }
         let _g = self.cfg_lock.lock().unwrap();
         let old = self.cfg_or_defaults();
@@ -331,6 +380,10 @@ impl Service {
                     applied.push(key.clone());
                 }
                 "tray_left_click" => applied.push(key.clone()),
+                "hotkeys" => {
+                    crate::hotkeys::apply(new.get("hotkeys"));
+                    applied.push(key.clone());
+                }
                 "autostart" => {
                     if let Some(f) = &self.hooks.autostart {
                         f(new[key].as_bool().unwrap_or(true));
@@ -485,7 +538,7 @@ impl Service {
 
     fn clean_device(dev: &Map<String, Value>, partial: bool) -> Map<String, Value> {
         let mut out = Map::new();
-        for k in ["name", "device", "transport", "enabled", "label", "tcp_host", "tcp_port"] {
+        for k in ["name", "device", "transport", "enabled", "label", "tcp_host", "tcp_port", "availability"] {
             if let Some(v) = dev.get(k) {
                 let v = match (k, v) {
                     ("name" | "device", Value::String(s)) => json!(s.trim()),
@@ -621,30 +674,52 @@ impl Service {
 
     pub fn open_folder(&self, which: &str) -> Reply {
         let cfg = self.cfg_or_defaults();
-        let text = |k: &str| cfg.get(k).and_then(Value::as_str).unwrap_or("").to_string();
-        let base = Some(text("screenshot_backup_dir")).filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(|| {
-            PathBuf::from(std::env::var("USERPROFILE").unwrap_or_default()).join("Pictures").join("Screenshots").join("Temporary Screenshots")
-        });
-        let target = match which {
-            "screenshots" => base,
-            "camera" => Some(text("camera_backup_dir")).filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(|| base.join("Camera")),
-            "logs" => self.logs_dir.clone(),
-            w if w.starts_with("device:") => {
-                let name = &w[7..];
-                let custom = cfg.get("device_screenshot_paths").and_then(|m| m.get(name)).and_then(Value::as_str).unwrap_or("").trim().to_string();
-                if !custom.is_empty() {
-                    PathBuf::from(custom)
-                } else if cfg.get("screenshot_device_subfolders").and_then(Value::as_bool).unwrap_or(true) {
-                    base.join(name)
-                } else {
-                    base
-                }
-            }
-            _ => return Err(ServiceError::new(format!("unknown folder {}", pyfmt::str_repr(which)), 404)),
+        let target = if which == "logs" {
+            self.logs_dir.clone()
+        } else {
+            copyclip_core::folders::resolve(&cfg, which, &default_screenshot_base())
+                .ok_or_else(|| ServiceError::new(format!("unknown folder {}", pyfmt::str_repr(which)), 404))?
         };
         std::fs::create_dir_all(&target).map_err(|e| ServiceError::new(format!("could not open {}: {e}", target.display()), 500))?;
         open_path(&target).map_err(|e| ServiceError::new(format!("could not open {}: {e}", target.display()), 500))?;
         Ok(json!({"opened": target.to_string_lossy()}))
+    }
+
+    /// The picture folders worth a button, with the sources that share each one. See copyclip_core::folders.
+    pub fn folders(&self) -> Reply {
+        let cfg = self.cfg_or_defaults();
+        let list: Vec<Value> = copyclip_core::folders::distinct(&cfg, &default_screenshot_base())
+            .into_iter()
+            .map(|f| json!({"path": f.path.to_string_lossy(), "exists": f.path.is_dir(), "open": f.sources[0], "sources": f.sources}))
+            .collect();
+        Ok(json!({"folders": list}))
+    }
+
+    /// Set whether a device is expected to be online all the time. Stored in the config, so it survives a new browser profile and a reinstall.
+    pub fn device_availability(&self, name: &str, value: &str) -> Reply {
+        if !["always", "occasional"].contains(&value) {
+            return Err(ServiceError::bad("availability must be always or occasional"));
+        }
+        self.known_node(name)?;
+        let _g = self.cfg_lock.lock().unwrap();
+        let mut cfg = self.cfg_or_defaults();
+        let mut devices = cfg.get("devices").and_then(Value::as_array).cloned().unwrap_or_default();
+        let mut found = false;
+        for d in devices.iter_mut() {
+            if d.get("name").and_then(Value::as_str) == Some(name) {
+                if let Some(o) = d.as_object_mut() {
+                    o.insert("availability".into(), json!(value));
+                    found = true;
+                }
+            }
+        }
+        if !found {
+            return Err(ServiceError::new(format!("unknown device {}", pyfmt::str_repr(name)), 404));
+        }
+        cfg.insert("devices".into(), Value::Array(devices));
+        config::save_config(&self.config_path, &cfg).map_err(cfg_err)?;
+        log::info!(target: LOG, "device {name} availability set to {value}");
+        Ok(json!({"name": name, "availability": value}))
     }
 
     pub fn send_clipboard(&self) -> Reply {

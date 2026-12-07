@@ -4,19 +4,32 @@
 //! NOTE: Closing a window destroys it, so WebView2 processes exist only while a window is open. The tray keeps the app alive.
 //! NOTE: Hub work never runs on this thread. The tray only reads status and calls the same service the API uses (ADR 0004).
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::window::{Effect, EffectsBuilder};
-use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::window::{Color, Effect, EffectsBuilder};
+use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
 use crate::service::Service;
 
 const LOG: &str = "copyclip.tray";
 const CLICK_DEBOUNCE: Duration = Duration::from_millis(600);
+const REVEAL_FALLBACK: Duration = Duration::from_secs(5);
+// NOTE: The first three features are the ones the webview library disables by default, and passing arguments replaces its list.
+// NOTE: CalculateNativeWinOcclusion makes the engine treat a cloaked window as covered and stop drawing it.
+const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion";
+/// The solid colour behind the page, matching the app theme in app.css, so the first frame is never white.
+fn first_frame_color() -> Color {
+    if copyclip_platform::shell::apps_use_light_theme() {
+        Color(0xec, 0xee, 0xf2, 0xff)
+    } else {
+        Color(0x19, 0x19, 0x1c, 0xff)
+    }
+}
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
 
@@ -44,8 +57,69 @@ pub fn quit() {
     }
 }
 
+/// Show or hide the quick flyout. Safe from any thread, used by the flyout hotkey.
+pub fn toggle_flyout() {
+    let Some(app) = APP.get() else { return };
+    let app2 = app.clone();
+    let _ = app.run_on_main_thread(move || show_flyout(&app2, None));
+}
+
+/// Refresh the tray tooltip and menu now, for example after a hotkey paused sync. Safe from any thread.
+pub fn refresh() {
+    let Some(app) = APP.get() else { return };
+    let app2 = app.clone();
+    let _ = app.run_on_main_thread(move || refresh_tray(&app2));
+}
+
 fn shell_state(app: &AppHandle) -> Arc<Shell> {
     app.state::<Arc<Shell>>().inner().clone()
+}
+
+/// Keep a window out of sight, or bring it into sight. A cloaked window still draws its page, unlike a hidden one.
+fn set_cloaked(win: &WebviewWindow, cloaked: bool) {
+    if let Ok(hwnd) = win.hwnd() {
+        copyclip_platform::shell::set_window_cloaked(hwnd.0 as isize, cloaked);
+    }
+}
+
+/// Bring a cloaked window into sight, once.
+// NOTE: The window already has focus from `build_cloaked`, and focusing again here takes focus off the page, so the flyout never hears that it lost focus.
+fn reveal(win: &WebviewWindow, waiting: &AtomicBool, opened: Instant, why: &str) {
+    if waiting.swap(false, Ordering::SeqCst) {
+        set_cloaked(win, false);
+        log::info!(target: LOG, "{} window shown after {} ms ({why})", win.label(), opened.elapsed().as_millis());
+    }
+}
+
+/// Build a window that draws out of sight and appears when the page reports ready, or after `REVEAL_FALLBACK` when it never does.
+// NOTE: A see-through window that is in sight before its page has painted shows whatever is behind it.
+fn build_cloaked<'a>(app: &AppHandle, builder: WebviewWindowBuilder<'a, tauri::Wry, AppHandle>) -> tauri::Result<(WebviewWindow, Arc<AtomicBool>)> {
+    let opened = Instant::now();
+    let waiting = Arc::new(AtomicBool::new(true));
+    let flag = waiting.clone();
+    let win = builder
+        .additional_browser_args(BROWSER_ARGS)
+        .visible(false)
+        .on_document_title_changed(move |w, title| {
+            if title.ends_with("ready") {
+                reveal(&w, &flag, opened, "page painted");
+            }
+        })
+        .build()?;
+    set_cloaked(&win, true);
+    let _ = win.show();
+    let _ = win.set_focus();
+    let (app, label, pending) = (app.clone(), win.label().to_string(), waiting.clone());
+    std::thread::spawn(move || {
+        std::thread::sleep(REVEAL_FALLBACK);
+        let app2 = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            if let Some(w) = app2.get_webview_window(&label) {
+                reveal(&w, &pending, opened, "fallback");
+            }
+        });
+    });
+    Ok((win, waiting))
 }
 
 fn show_main(app: &AppHandle, route: &str) {
@@ -63,10 +137,10 @@ fn show_main(app: &AppHandle, route: &str) {
         .inner_size(1120.0, 760.0)
         .min_inner_size(760.0, 520.0)
         .center()
+        .background_color(first_frame_color())
         .transparent(true)
-        .effects(EffectsBuilder::new().effect(Effect::Mica).build())
-        .build();
-    if let Err(e) = built {
+        .effects(EffectsBuilder::new().effect(Effect::Mica).build());
+    if let Err(e) = build_cloaked(app, built) {
         log::error!(target: LOG, "could not open the CopyClip window: {e}");
     }
 }
@@ -87,6 +161,7 @@ fn show_flyout(app: &AppHandle, at: Option<(f64, f64)>) {
         .resizable(false)
         .skip_taskbar(true)
         .always_on_top(true)
+        .background_color(first_frame_color())
         .transparent(true)
         .effects(EffectsBuilder::new().effect(Effect::Acrylic).build());
     if let Some((px, py)) = at {
@@ -95,15 +170,15 @@ fn show_flyout(app: &AppHandle, at: Option<(f64, f64)>) {
     } else {
         b = b.center();
     }
-    match b.build() {
-        Ok(win) => {
+    match build_cloaked(app, b) {
+        Ok((win, waiting)) => {
             let w2 = win.clone();
             win.on_window_event(move |e| {
-                if let WindowEvent::Focused(false) = e {
+                // NOTE: The flyout closes when it loses focus, but focus can move while it is still out of sight.
+                if matches!(e, WindowEvent::Focused(false)) && !waiting.load(Ordering::SeqCst) {
                     let _ = w2.close();
                 }
             });
-            let _ = win.set_focus();
         }
         Err(e) => log::error!(target: LOG, "could not open the flyout: {e}"),
     }
@@ -252,6 +327,7 @@ pub fn run(shell: Shell) {
         .setup(move |app| {
             let handle = app.handle().clone();
             let _ = APP.set(handle.clone());
+            crate::hotkeys::start(shell.service.clone());
             let menu = build_menu(&handle)?;
             let lc = last_click.clone();
             let mut tray = TrayIconBuilder::with_id("main")

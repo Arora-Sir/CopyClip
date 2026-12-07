@@ -25,9 +25,20 @@ Rust is judged against these numbers, so every figure carries its source and con
 | Rust window closed | worker 11.6 MB, WebView2 processes 0, 10 s after closing | Same instance | tracker |
 | Python tray smoke (not a baseline) | pythonw 24.0 MB, adb 9.4 MB, Brave window 320.6 MB private | Production tray with devices, PC at 100 percent CPU, 2026-11-25 | tracker A4-1 |
 
+## Measured with other load on the PC
+
+These are process figures, so they depend little on the rest of the PC, but they are not the idle PC baseline the plan asks for. A background agent from another vendor kept the PC near 22 to 28 percent all session, and `tools/measure_baseline.py` was run with `--force` for each. Both runs are 10 minutes, whole process tree, window closed, three devices connected, Windows 10.0.26300, 12 cores.
+
+| Hub | Private memory at the end | Peak | CPU, share of one core | Date |
+| --- | --- | --- | --- | --- |
+| Python 3.14.3 (CopyClip_Python.exe, adb, conhost) | 44.3 MB (24.8 MB for the hub itself) | 44.3 MB | 0.16 percent | 2026-12-05 |
+| Rust 4.0.0-alpha.1 (CopyClip.exe, adb, conhost) | 27.7 MB (14.8 MB for the hub itself) | 34.3 MB | 0.11 percent | 2026-12-07 |
+
+With a window open the Rust tree grew to about 403 MB private, of which the WebView2 processes were 356 MB (one reading, 2026-12-06). The window engine is the cost, not the hub, so it is started only while a window is open.
+
 ## Not measured yet
 
-- Idle RAM of the tray process after 10 minutes.
+- Idle RAM of the tray process after 10 minutes, on a PC with no other load.
 - Peak RAM during a 10 MB transfer.
 - Cold start until `control.json` exists, and until the first device `READY`.
 - PC CPU over 10 idle minutes.
