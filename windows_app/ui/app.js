@@ -1087,6 +1087,15 @@
   }
 
   // --------------------------------------------------------------------- boot
+  // The Rust window stays out of sight until the first screen is drawn. It watches for this title, because the page has no other channel to it.
+  function signalReady() {
+    main().removeAttribute("data-anim");   // the first screen must be complete when it appears, not fading in
+    let sent = false;
+    const send = () => { if (!sent) { sent = true; document.title = "CopyClip ready"; } };
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(send, 100)));   // two frames drawn, then a moment to reach the screen
+    setTimeout(send, 2000);   // for a window that never reports a frame
+  }
+
   async function boot() {
     try { const t = localStorage.getItem("cc_theme"); if (t && t !== "system") applyTheme(t); } catch (_) { /* storage blocked */ }
     // The Rust build's own window adds host=tauri so the page can let the Windows 11 backdrop show through.
@@ -1097,6 +1106,7 @@
     await pollStatus(true);
     if (!S.status) setConn(false);
     await route();
+    if (document.documentElement.dataset.host === "tauri") signalReady();
     setTimeout(pollStatus, 1500);
     setInterval(() => { if (!document.hidden) { pollActivity(); pollLogs(); } }, 2000);
     const ping = () => api("POST", "/api/ping", {}).catch(() => {});

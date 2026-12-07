@@ -36,6 +36,7 @@ in real use, not merely when a test passes.
 | [BUG-026](BUG-026-push-and-stream-handshake-never-checked-the-server.md) | The push and direct-stream handshakes let the server skip proving the key, so a rogue listener could receive a clip | Medium (security) | **FIXED, verified live on phone, tablet (2026-11-25) and Pixel (2026-12-05)** |
 | [BUG-028](BUG-028-activity-copy-never-resent-to-devices.md) | The copy button in Overview and Activity put the clip on this PC only and never resent it to the devices, even with Copy again to refresh on | Low | **FIXED IN CODE, checked on the real hub with text, OPEN until everyday use** |
 | [BUG-027](BUG-027-reconnect-catch-up-read-counted-as-a-re-copy.md) | The clip a device re-reports after a reconnect counted as a re-copy and could overwrite a newer laptop clip | Medium | **FIXED, confirmed in real use 2026-12-04 (0 re-copies in 11 reconnects and 52 unlocks)** |
+| [BUG-029](BUG-029-window-opens-empty-before-the-page-paints.md) | The window and flyout appeared empty and see-through for a second or more before the interface was drawn | Low | **FIXED IN CODE, checked on the installed hub, OPEN until everyday use** |
 
 ## Companion files
 

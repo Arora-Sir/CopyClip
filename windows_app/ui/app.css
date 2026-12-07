@@ -135,6 +135,7 @@ h2 { font-size: 14px; line-height: 20px; font-weight: 600; margin: 0; }
 .btn.sub { background: transparent; border-color: transparent; color: var(--acc); box-shadow: none; }
 .btn.sub:hover { background: var(--acc-bg); }
 .btn.danger { color: var(--er); }
+.btn.pri.danger, .btn.pri.danger:hover { background: var(--er); border-color: var(--er); color: var(--acc-t); }
 .btn.ib { width: 32px; padding: 0; }
 
 .pl { display: inline-flex; align-items: center; gap: 6px; padding: 1px 10px 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 18px; white-space: nowrap; }

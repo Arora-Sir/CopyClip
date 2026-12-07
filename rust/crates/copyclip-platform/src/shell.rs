@@ -74,6 +74,16 @@ pub fn autostart_command(value_name: &str) -> Option<String> {
     Some(String::from_utf16_lossy(&buf[..n]))
 }
 
+/// Cloak or uncloak a top level window. A cloaked window is not on screen but keeps drawing.
+pub fn set_window_cloaked(hwnd: isize, cloaked: bool) {
+    use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_CLOAK};
+    let value: i32 = cloaked.into();
+    // SAFETY: the attribute reads one BOOL from a live local, and Windows rejects a stale window handle with an error code.
+    unsafe {
+        DwmSetWindowAttribute(hwnd as _, DWMWA_CLOAK as u32, (&value as *const i32).cast(), std::mem::size_of::<i32>() as u32);
+    }
+}
+
 /// True when Windows is set to a light app theme. Unreadable or missing means dark, which is also the safer first frame at night.
 pub fn apps_use_light_theme() -> bool {
     let key = wide(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
