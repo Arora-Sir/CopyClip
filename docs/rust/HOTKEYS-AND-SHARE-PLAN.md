@@ -96,10 +96,10 @@ A proposal only. Default bindings are shipped but the master switch starts on wi
 | --- | --- |
 | Quick flyout and history picker | Ctrl+Alt+V |
 | Open Activity | Ctrl+Alt+A |
-| Open Settings | Ctrl+Alt+S |
+| Open Settings | Ctrl+Alt+O |
 | Pause or resume sync | Ctrl+Alt+P |
 
-All four were not tested against the AutoHotkey scripts. Only Ctrl+Alt+V was measured free.
+Open Settings was first proposed as Ctrl+Alt+S. Windows refused it because another program held it, so the default moved to Ctrl+Alt+O.
 
 ## Security model
 
@@ -172,7 +172,7 @@ Phases H0 to H4 are done except the owner's own use. What changed from the plan 
 | At least one of Ctrl, Alt or Win | Win alone, or two modifiers, or a function key with one modifier. Ctrl+C style keys would break typing everywhere |
 | Roll back if any registration fails | A refused key is reported as In use elsewhere and the rest still register. A conflict with the owner's AutoHotkey scripts is normal, not an error |
 | Actions listed in the plan | Shipped actions are open (five screens), flyout, pause-toggle, pause for N minutes and send-clipboard. Skip the next copy, send to one device and re-copy the last item need hub support and are not built |
-| Default keys as a proposal | Ctrl+Alt+V flyout, Ctrl+Alt+A Activity, Ctrl+Alt+S Settings, Ctrl+Alt+P pause. Not yet checked against the AutoHotkey scripts, so a conflict shows in Settings |
+| Default keys as a proposal | Ctrl+Alt+V flyout, Ctrl+Alt+A Activity, Ctrl+Alt+O Settings, Ctrl+Alt+P pause. Any program can already hold a combination, so a conflict shows in Settings |
 
 Evidence. Unit tests in core (parser, deny list, validation, limiter, registry) and platform (two hosts, conflict, release). A live system test, `tests/test_rust_hotkeys_live.py`, passed all 8 checks on 2026-12-06 with real key presses, including a key press that ran its action in about 82 ms on a debug build, debounce of rapid repeats, refusal of reserved or unsafe settings with the file left untouched, a key held by another program reported as a conflict, hotkeys switched off releasing the keys, and sending needing the opt in.
 

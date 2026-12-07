@@ -221,7 +221,7 @@ pub fn default_hotkeys() -> Value {
         "bindings": [
             {"id": "flyout", "keys": "Ctrl+Alt+V", "action": "flyout"},
             {"id": "open-activity", "keys": "Ctrl+Alt+A", "action": "open", "args": {"route": "activity"}},
-            {"id": "open-settings", "keys": "Ctrl+Alt+S", "action": "open", "args": {"route": "settings"}},
+            {"id": "open-settings", "keys": "Ctrl+Alt+O", "action": "open", "args": {"route": "settings"}},
             {"id": "pause-toggle", "keys": "Ctrl+Alt+P", "action": "pause-toggle"}
         ]
     })
