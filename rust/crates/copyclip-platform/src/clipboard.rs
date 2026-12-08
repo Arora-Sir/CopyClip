@@ -1,4 +1,4 @@
-//! The Windows clipboard: read, write, clear and change notification. A port of winclip.py.
+//! The Windows clipboard: read, write, clear and change notification.
 //!
 //! NOTE: OpenClipboard fails whenever another app holds the lock, so every open retries 12 times (BUG-002).
 //! NOTE: A write retries the whole open, empty, set, close sequence on errors 0, 5 and 1418, because EmptyClipboard can fail after a good open.

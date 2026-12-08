@@ -149,7 +149,7 @@ pub fn attach_parent_console() {
 }
 
 /// Limit a secret file to the signed-in user and SYSTEM, dropping inherited entries (a D: drive usually grants every local account read access).
-/// Returns false when the file is missing or icacls fails. Same rule as windows_app/fileacl.py.
+/// Returns false when the file is missing or icacls fails.
 pub fn restrict_to_current_user(path: &std::path::Path) -> bool {
     use std::os::windows::process::CommandExt;
     if !path.exists() {
@@ -178,7 +178,7 @@ pub fn restrict_to_current_user(path: &std::path::Path) -> bool {
     }
 }
 
-/// Show a blocking error box, the same "CopyClip cannot start" dialog tray.py shows for a bad config.
+/// Show a blocking error box, used when CopyClip cannot start.
 pub fn error_box(title: &str, message: &str) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR};
     unsafe {
@@ -186,7 +186,7 @@ pub fn error_box(title: &str, message: &str) {
     }
 }
 
-/// Let native popup menus (the tray menu) follow the Windows dark or light theme. Undocumented uxtheme ordinals 135 and 136, the same calls tray.py makes.
+/// Let native popup menus (the tray menu) follow the Windows dark or light theme. Undocumented uxtheme ordinals 135 and 136.
 pub fn allow_dark_menus() {
     use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
     unsafe {

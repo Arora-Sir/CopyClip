@@ -1,5 +1,7 @@
 # CopyClip: Architecture & Operations Guide
 
+> Since 2026-12-08 the Windows app is the Rust one in `rust/`. Sections 2, 3, 5, 6, 8 and 9 describe behaviour and device quirks that still hold. Where they name a Python file or function, the same logic is in the Rust crates listed in section 11, and the Python source is at git tag `archive/python-hub-final`.
+
 This is the deep-dive companion to [README.md](README.md). README tells you how to run it
 and configure it. This tells you *how it actually works end to end, and why it's built the
 way it is*: including the reasoning behind decisions that aren't obvious from reading the
@@ -182,25 +184,15 @@ being falsely marked "delivered" and later either lost or delivered stale.
 
 ## 4. The moving parts
 
-| Module | Responsibility |
-| :--- | :--- |
-| [copyclip.py](copyclip.py) | Entry point: loads config, wires nodes/domains/transports into a `Hub`, sets up logging, starts everything. |
-| [core/hub.py](core/hub.py) | The router. The *only* place that decides where a clip goes. Knows nothing about ADB, ctypes, or any specific transport: only the abstract `ClipboardNode` interface. |
-| [core/dedup.py](core/dedup.py) | `RecentClips`: tracks which nodes already hold which content hash, with a TTL. This is what stops Samsung's own mirroring from looping content back and forth forever. |
-| [core/outbox.py](core/outbox.py) | Durable, single-slot-per-key retry queue for writes that couldn't be delivered yet. Persists to `state/outbox.json` so a daemon restart doesn't lose a pending write. |
-| [core/policy.py](core/policy.py) | Size cap, denylist regex, and sensitive-clip filtering (skips anything a source app flagged with Android's `EXTRA_IS_SENSITIVE`, e.g. a password manager). |
-| [core/models.py](core/models.py) | `ClipPayload`/`ClipDescriptor`: the shared data shapes; `WriteResult`: the outcome enum every node's `write()` returns. |
-| [nodes/base.py](nodes/base.py) | `ClipboardNode`, the abstract contract the hub actually depends on. |
-| [nodes/windows_node.py](nodes/windows_node.py) | The laptop as a node. Thin wrapper over [winclip.py](winclip.py) (raw ctypes, no pywin32) and [winimage.py](winimage.py) (image codec, §6.6a). Also owns the optional local screenshot-backup save (§8, `screenshot_backup_dir`). |
-| [winimage.py](winimage.py) | PNG encode (hand-rolled, deterministic), WIC-backed decode (arbitrary formats), DIB↔PNG conversion. No third-party deps. |
-| [nodes/android_node.py](nodes/android_node.py) | A phone or tablet as a node. Owns its own connect/reconnect supervisor and speaks the ClipBridge wire protocol (§5). |
-| [domains/sync_domain.py](domains/sync_domain.py) | `SyncDomain`: the phone+tablet grouping. Elects a representative, tracks whether Samsung Continuity is actually propagating (healthy vs degraded), and decides who gets written to for one clip. |
-| [transports/adb_transport.py](transports/adb_transport.py) | Tier 1: a persistent `adb shell` pipe. Works with zero phone-side setup; doesn't survive a phone reboot (wireless ADB isn't `persist`ed). |
-| [transports/tcp_transport.py](transports/tcp_transport.py) | Tier 2: TCP to the installed app's Shizuku-hosted bridge (or Termux, same protocol either way), for when reboot survival matters. The hub is always the client here, it dials out, never listens. |
-| [transports/push_listener.py](transports/push_listener.py) | Inbound server listening on push_port: accepts manual "Send Clip" pushes (PUSH verb) and high-speed direct Tailscale binary TCP image streams (STREAM verb) with mutual HMAC-SHA256 authentication. |
-| [android/ClipBridge.java](android/ClipBridge.java) | The on-device helper. Source is tracked; the compiled `.dex` is gitignored and rebuilt with `android/build_dex.ps1`. Unchanged by the installed-app work above, it's still the exact same dex, just launched differently. |
-| [android_app/](android_app) | The installed Android app (package `com.mohitarora.copyclip`). `SyncForegroundService.kt` owns the Shizuku binding and republishes state to the UI; `shizuku/ClipBridgeService.kt` is the UserService that spawns `ClipBridge.dex` and enforces the shell-UID guard; `SendClipActivity.kt`/`shizuku/PushClient.kt` are the manual-fallback push path (§6.8). |
-| [windows_app/tray.py](windows_app/tray.py) | The laptop side's tray icon + autostart registration, wrapping `copyclip.py`'s own `build_hub()`/`load_config()` unchanged, the daemon itself did not change. `windows_app/dashboard.py` is the legacy tkinter window, kept behind `--legacy-ui`; the current window is described in section 14. |
+| Part | Where | Job |
+| --- | --- | --- |
+| Supervisor | `CopyClip.exe` | Starts the worker and restarts it after a crash. Holds a kill-on-close job object |
+| Worker | `CopyClip.exe --worker` | Hub, device nodes, push listener, control API, tray and windows |
+| Hub | `rust/crates/copyclip-core` | The only place that decides where a clip goes. No Windows or device code |
+| PC node | `rust/app` with `copyclip-platform` | Reads, writes and watches the Windows clipboard |
+| Android nodes | `rust/app` | One `adb` or TCP session per device, reconnect backoff, acknowledged writes |
+| Device helper | `android/ClipBridge.java` | Runs as the shell UID, reads and writes the Android clipboard and screenshot folders |
+| Window | `ui/` in WebView2 | Talks to the worker through the loopback control API only |
 
 ---
 
@@ -1150,46 +1142,22 @@ hardened lifecycle end-to-end:
 
 ---
 
-## 10. Logging & debugging
+## 10. Logging and debugging
 
-
-- Logs live in `logs/copyclip.log` (rotated at 2 MB, 3 backups kept: bounded disk use), set
-  up in `copyclip.py`'s `setup_logging()`. Both `logs/` and `state/` are gitignored: nothing
-  from either is ever committed.
-- Level is controlled by `config.json`'s `log_level` (default `INFO`: meant for the
-  production instance) or overridden per run with `--log-level DEBUG`.
-- **The production instance is launched by an external AutoHotkey setup, not by anything in
-  this repo.** `<local tools folder>`'s auto-execute
-  section unconditionally force-restarts `copyclip.py` (via its `RestartNamedPythonServer()`
-  helper: kill any existing instance: matched by name if it's a previous run of this same
-  helper, or by command line for a leftover generic `pythonw.exe`: then relaunch hidden
-  under a per-project renamed copy of `pythonw.exe`, e.g. `CopyClip_Python.exe`, so Task
-  Manager's Name column identifies which process is which instead of showing two
-  indistinguishable `pythonw.exe` rows) every time that script loads. `BasicTasks.ahk` is one
-  of six scripts tracked by the loader `StartupScript.ahk`, which binds the *generic*
-  Win+Ctrl+Alt+R "reload all scripts" hotkey (`#^!R::gosub ReloadAll`): reloading closes and
-  relaunches all six, CopyClip's restart is just the one with visible side effects (console
-  activity), which is why it can feel like the hotkey is CopyClip-specific when it isn't.
-  `core/single_instance.py`'s mutex is what makes this safe against overlapping with the
-  Task Scheduler autostart (`install_autostart.ps1`) firing around the same time.
-- **`Start CopyClip.bat`**: normal, quiet run (`INFO`).
-- **`Start CopyClip (Debug).bat`**: same script, `--log-level DEBUG`, for a testing
-  session. One codebase, no duplication; DEBUG statements use lazy `%`-formatting so they
-  cost nothing when disabled.
-- Useful patterns when reading a log: grep for `"holding.*target unavailable"` to spot stuck
-  outbox retries (§6.4), `"no ACK/DEFER"` for a channel that timed out (§6.3), and
-  `"unexpected connect error"` for genuine ADB-level connectivity trouble.
+The data folder is `%LOCALAPPDATA%\CopyClip`. `logs\copyclip.log` holds one line per event as `YYYY-MM-DD HH:MM:SS LEVEL   logger: message`, rotated with three backups, and repeated errors are folded into one line with a count. `logs\crash.log` holds panic traces and `logs\supervisor.log` records worker restarts. The Logs screen reads the same file, and `CopyClip.exe --status` prints the running state.
 
 ---
 
 ## 11. File map
 
-See README's [Layout](README.md#layout) table for the quick version. The one addition worth
-calling out here: **`tests/`** - `test_core.py` is pure routing/dedup/outbox logic;
-`test_sensitive_sync.py` covers sensitive sync, RAM outbox, clean wipe, and timer supersession;
-`test_android_node.py` covers the ACK-confirmation and chunked transfer logic with a fake transport;
-`test_imaging.py` tests PNG/DIBV5 codecs; `test_e2e.py`/`test_three_device.py` need real hardware.
-
+| Path | Holds |
+| --- | --- |
+| `rust/crates/copyclip-core` | Routing hub, sync domains, policy, dedup, outbox, baseline, activity, config, shortcuts, backup, wire grammar and HMAC framing |
+| `rust/crates/copyclip-platform` | Windows clipboard, image codecs, single instance, shell, registry, job objects, dialogs, hotkey registration |
+| `rust/app` | The binary: logging, transports, device and PC nodes, push listener, control API, tray, windows, supervisor |
+| `ui/` | The window |
+| `android/`, `android_app/`, `termux/` | Device side |
+| `tests/`, `tools/` | Black-box, device and tool tests, shared vectors, privacy scan |
 
 ---
 
@@ -1294,45 +1262,11 @@ config line this section always promised.
 
 ---
 
-## 14. Windows app architecture (2026-11)
+## 14. Windows app architecture
 
-Why it changed: the Tk dashboard ran inside the tray process and crashed it (six identical `tcl86t.dll` faults, see [BUG-018](docs/bugs/BUG-018-dashboard-tcl-crash-takes-down-sync.md)), so a UI fault could stop clipboard sync. The rule now is that **nothing about the window can affect sync**.
+The window is a Tauri 2 WebView2 window that loads the control API's own page, so the interface has no privileged bridge into the app. Closing a window destroys it. A window draws while cloaked and appears only once its page has painted (BUG-029). `docs/rust/CONTROL-API.md` lists every route, `docs/rust/RUNTIME.md` the process model, and `docs/adr/` the decisions, including the backup file (ADR 0011).
 
-```
-  tray process (python, stdlib only)                     separate process
-  +----------------------------------------+           +-----------------------+
-  |  Hub + nodes + push listener  (sync)    |           |  Edge --app window    |
-  |  ControlService  (all UI-facing logic)  | <- JSON ->|  windows_app/ui/*     |
-  |  ControlServer   (127.0.0.1, token)     |  loopback |  vanilla JS, no deps  |
-  |  TrayApp         (Win32 menu, ctypes)   |           +-----------------------+
-  +----------------------------------------+
-```
-
-| Piece | Responsibility |
-| :--- | :--- |
-| `core/config.py` | The single source of defaults, validation, migration, atomic save, key-file reading and the live-versus-restart classification of every setting |
-| `core/activity.py` | In-memory ring of recent clips for the Activity screen. Never written to disk or the log; sensitive clips and images carry no preview |
-| `core/interfaces.py` | The `ClipboardNode` interface the hub depends on. `nodes/base.py` re-exports it. `core/` imports no node, domain, transport or UI module, which `tests/unit/test_architecture.py` enforces |
-| `core/logsetup.py` | Rotating log plus `FoldingHandler`, which collapses repeated identical records |
-| `windows_app/service.py` | Every operation the UI can ask for, as plain methods with injected side effects (open folder, run adb, read clipboard, restart). Fully unit-tested without HTTP |
-| `windows_app/control_api.py` | A thin router over the service, plus the security rules (loopback, token, Host and Origin checks, fixed static files) |
-| `windows_app/launcher.py` | Finds a Chromium browser (the default one first, then Edge, Brave, Chrome) and opens the app window or tray flyout in a private per-browser profile. `WindowSlot` guarantees a single window: focus it if it exists, ignore requests while one is opening, move to the next browser only if none appeared. Each browser rotates through four private profiles, because a closed window's browser can take 20 to 40 seconds to disappear and a new launch on its profile is swallowed. A browser that exits without a window is detected after 2 seconds, its profile is skipped for two minutes, and it is started once more on another profile before the next browser is tried (BUG-025). Also shows the native folder picker in a child process |
-| `windows_app/tray.py` | Win32 tray icon and menu. Every window launch is wrapped so a failure can never reach the message loop |
-
-### How a setting change flows
-
-1. The window sends only the changed keys to `PUT /api/config`.
-2. `ControlService.put_config` merges them into the file **as it is on disk now**, validates the whole result, and rejects it with every problem listed if it is invalid.
-3. `classify_changes` splits the keys into live and restart-required. The file is saved atomically.
-4. Live keys go to `Hub.reload_config`, which applies only the keys that are present. Restart-required keys are reported back so the window can offer a restart.
-
-### Local API surface
-
-`GET status | activity | logs | config | key`, `PUT config`, `POST pause`, `devices/<name>/pause|resume|reconnect`, `devices/test`, `devices` (add), `PUT/DELETE devices/<name>`, `key/rotate`, `folders/open`, `send-clipboard`, `logs/clear`, `activity/clear`, `pick-folder`, `ui/open`, `restart`, `quit`, `ping`. The per-device pause list is saved to `state/paused_devices.json` on every toggle and reloaded at start, so a paused device stays paused after a restart (the global pause and its timer are not persisted). Security rules: [SECURITY.md](SECURITY.md).
-
-### Still open
-
-The memory of the app window has not been measured. A cold open measured about 1 second with Brave and about 1 second with Chrome (2026-11-19). On the one machine tested, Edge produced no window and Brave (the default browser) did, which is why the launcher prefers the default Chromium browser and escalates.
+---
 
 ## 13. Where to go for more
 

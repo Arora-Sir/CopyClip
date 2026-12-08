@@ -18,24 +18,21 @@ defaults:
     shell: bash
 
 jobs:
-  python:
-    # NOTE: Windows, because the hub talks to the Win32 clipboard and the tests check real ACLs and mutexes.
+  tools:
+    # NOTE: Windows, because the dex build script and the repository tools run there.
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # NOTE: Pinned to the interpreter the tray runs on. CPython 3.14.10 rejects one lenient base64 input that 3.14.3 accepts, which tests/vectors/wire.json records.
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14.3"
       - name: Privacy scan of tracked files
         run: python tools/privacy_scan.py
-      - name: Unit tier
+      - name: Tests of the repository tools
         run: python tools/run_tests.py
-      - name: Black-box tier against the Python tray
-        run: python tools/run_tests.py --blackbox "python windows_app/tray.py"
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin

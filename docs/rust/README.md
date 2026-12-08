@@ -1,5 +1,7 @@
 # CopyClip in Rust: the spec pack
 
+> Status, 2026-12-08: the Python hub is removed from `main` (tag `archive/python-hub-final`). The files in this folder that compare the two builds are a record of the port. PROTOCOL.md, CONTROL-API.md, RUNTIME.md and QUIRKS.md remain the behaviour contract, and Python file names in them refer to the tag.
+
 Status on 2026-11-25: the plan is approved, the BUG-026 handshake fix is live on main, the shared test vectors and the black-box tier are in place, and the Rust workspace has started on branch `feat/rust-hub`. Python stays in production until every parity row passes.
 
 ## Reading order

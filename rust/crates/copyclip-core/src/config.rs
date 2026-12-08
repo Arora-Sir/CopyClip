@@ -1,6 +1,6 @@
 //! Configuration: defaults, validation, migration, key files and the atomic save.
 //!
-//! NOTE: The config stays a JSON object end to end, so unknown keys and `_` notes survive a save, as in core/config.py.
+//! NOTE: The config stays a JSON object end to end, so unknown keys and `_` notes survive a save.
 //! NOTE: Validation messages are the exact strings the window shows, pinned by tests/vectors/config.json.
 //! NOTE: `Settings` is the typed view the daemon runs on, built only from a config that validated.
 
@@ -591,6 +591,13 @@ mod tests {
 
     fn vectors() -> Value {
         serde_json::from_str(include_str!("../../../../tests/vectors/config.json")).unwrap()
+    }
+
+    #[test]
+    fn the_example_config_is_valid() {
+        let raw: Value = serde_json::from_str(include_str!("../../../../config.example.json")).unwrap();
+        let settings: Map<String, Value> = raw.as_object().unwrap().iter().filter(|(k, _)| !k.starts_with('_')).map(|(k, v)| (k.clone(), v.clone())).collect();
+        assert_eq!(validate(&with_defaults(&settings)), Vec::<String>::new());
     }
 
     #[test]

@@ -1,7 +1,7 @@
-//! One CopyClip per Windows session, enforced with a named mutex (BUG-003). A port of core/single_instance.py.
+//! One CopyClip per Windows session, enforced with a named mutex (BUG-003).
 //!
 //! NOTE: The kernel releases a mutex when its owner dies, so a crash never blocks the next start. The PID file only makes messages useful.
-//! NOTE: The name is the one Python uses, so a Rust build and the Python tray can never run at the same time.
+//! NOTE: The name is the one CopyClip 3.x used, so this build and an old Python tray can never run at the same time.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;

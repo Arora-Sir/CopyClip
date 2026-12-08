@@ -3,7 +3,6 @@ import subprocess
 import tempfile
 import unittest
 
-from tests import fakes  # noqa: F401
 from tools import privacy_scan as ps
 
 
@@ -115,12 +114,11 @@ class RepositoryIsCleanTests(unittest.TestCase):
             r = subprocess.run(["git", "check-ignore", "-q", path], cwd=ps.ROOT)
             self.assertEqual(r.returncode, 0, f"{path} is not git-ignored")
 
-    def test_example_config_is_valid_and_has_only_placeholders(self):
+    def test_example_config_has_only_placeholders(self):
+        # NOTE: That the file is a valid config is checked by a Rust test in copyclip-core.
         import json
-        from core import config
         with open(os.path.join(ps.ROOT, "config.example.json"), encoding="utf-8") as fh:
             raw = json.load(fh)
-        self.assertEqual(config.validate(config.with_defaults({k: v for k, v in raw.items() if not k.startswith("_")})), [])
         self.assertEqual(ps.scan_text("config.example.json", json.dumps(raw, indent=1)), [])
 
 

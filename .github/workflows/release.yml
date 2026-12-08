@@ -52,7 +52,7 @@ jobs:
       - name: Privacy scan of tracked files
         run: python tools/privacy_scan.py
 
-      - name: Unit tier
+      - name: Tests of the repository tools
         run: python tools/run_tests.py
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0

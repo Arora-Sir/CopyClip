@@ -23,11 +23,11 @@
     "shortDescription": "One clipboard across your Windows PC and Android devices",
     "icon": ["icons/icon.ico"],
     "resources": {
-      "../../windows_app/ui/index.html": "ui/index.html",
-      "../../windows_app/ui/app.js": "ui/app.js",
-      "../../windows_app/ui/app.css": "ui/app.css",
-      "../../windows_app/ui/icon.png": "ui/icon.png",
-      "../../windows_app/copyclip.ico": "copyclip.ico",
+      "../../ui/index.html": "ui/index.html",
+      "../../ui/app.js": "ui/app.js",
+      "../../ui/app.css": "ui/app.css",
+      "../../ui/icon.png": "ui/icon.png",
+      "icons/copyclip.ico": "copyclip.ico",
       "../../config.example.json": "config.example.json",
       "../../bin/clipbridge.dex": "clipbridge.dex"
     },

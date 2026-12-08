@@ -48,3 +48,19 @@ With a window open the Rust tree grew to about 403 MB private, of which the WebV
 ## How to measure
 
 `tools/measure_baseline.py` (plan step A4) takes a launch command and records idle RAM, peak RAM, cold start and idle CPU with `GetProcessMemoryInfo` and `GetProcessTimes`. Latency and transfer time reuse `tests/benchmark_mesh_speed.py`. Run it on an idle PC: no emulators, CPU under 10 percent for a minute first. Record the Python version, Windows build and Android versions beside every number. The same tool measures the Rust exe later, and both columns go in one table here.
+
+## Memory after use, 4.0.0-alpha.2, 2026-12-08
+
+The earlier figures are for a freshly started app. Private memory on the owner's PC, with the PC busy (82 percent CPU) and three devices configured:
+
+| State | Worker | Supervisor | Window engine |
+| --- | --- | --- | --- |
+| After about a day of use | 31.7 MB | 1.9 MB | not running |
+| Window open | 17.9 MB | 1.9 MB | 177 MB in 6 processes |
+| 20 s after closing the window | 12.6 MB | 1.9 MB | not running |
+| After 5 more open and close cycles | 13.0 MB | 1.9 MB | not running |
+
+Opening and closing the window does not accumulate memory. The growth to about 32 MB over a day is not explained: the text delivered that day totalled 704 characters, and recent pictures are remembered by size and hash only. Whether it levels off is not measured.
+
+Window open time from the log, same day: main window median 1.5 s (7 samples, 1.1 to 4.0 s), flyout median 1.2 s (3 samples, 0.7 to 1.8 s).
+

@@ -1,4 +1,4 @@
-//! The push listener: a device dials in with one clip, or streams one image (STREAM). A port of transports/push_listener.py.
+//! The push listener: a device dials in with one clip, or streams one image (STREAM).
 //!
 //! NOTE: One push per connection, so a hung or hostile peer costs one thread and a timeout, never the shared listener.
 //! NOTE: Handshake lines get 10 s, the transfer 60 s once the dialer has proved the key and checked ours (BUG-026).

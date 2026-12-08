@@ -21,7 +21,7 @@ CopyClip has no server. It moves clips between your own devices over a private T
 
 ## The window's local API
 
-The window is a browser talking to the tray over loopback. The rules that keep other software on the machine out are tested in `tests/unit/test_control_api.py`:
+The window is a web page talking to the app over loopback. The black-box tests in `tests/blackbox/` check the rules that keep other software on the machine out:
 
 - listens on `127.0.0.1` only, on a random port;
 - every API call needs a random per-run token (an HttpOnly, SameSite=Strict cookie, or a header);
@@ -29,7 +29,7 @@ The window is a browser talking to the tray over loopback. The rules that keep o
 - state-changing calls must send JSON and, when using the cookie, a matching `Origin`, which blocks cross-site form posts;
 - only a fixed list of static files is served, and folder-opening endpoints accept a name from a fixed set, never a path.
 
-The token is also stored in `state/control.json` for `copyclip.py --status`. The tray locks that file to your Windows user and SYSTEM before it writes the token, and locks `copyclip.key` the same way at every start (`windows_app/fileacl.py`, tested in `tests/unit/test_fileacl.py`). Other accounts on the PC cannot read either file. Any program running as you can, which is the same exposure as the clipboard itself.
+The token is also stored in `state/control.json` for `CopyClip.exe --status`. CopyClip locks that file to your Windows user and SYSTEM before it writes the token, and locks `copyclip.key` the same way at every start. Other accounts on the PC cannot read either file. Any program running as you can, which is the same exposure as the clipboard itself.
 
 A settings backup holds your device addresses, and with a password it also holds the pairing key, encrypted. A backup without a password is readable and never holds the key. Restore only a file you made yourself, because a restore sends your clipboard to the devices listed in it. A restore never takes the `adb` program path from the file (`docs/adr/0011-backup-file-and-restore.md`).
 

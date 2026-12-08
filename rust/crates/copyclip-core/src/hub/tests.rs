@@ -1,4 +1,4 @@
-//! Hub routing rules, ported from tests/unit/test_hub.py, test_storage.py and test_resaved_image.py.
+//! Hub routing rules.
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};

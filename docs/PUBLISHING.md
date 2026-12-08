@@ -19,7 +19,7 @@ Status as of 2026-11-19: the GitHub repository is **public** (published 2026-11-
 ```bash
 python tools/privacy_scan.py                 # working tree, must report 0 findings
 python tools/privacy_scan.py --history       # history, one finding is expected: a fake key string in an old test
-python tools/run_tests.py                    # unit tier, no devices
+python tools/run_tests.py                    # repository tool tests, and `cargo test --workspace` in rust/
 git ls-files | findstr /i "config.json .key .pem .pid"   # must print nothing
 git config user.email                        # must be the GitHub noreply address, never a personal one
 ```
@@ -34,5 +34,5 @@ History cannot be unpublished. Anyone who cloned before a rewrite keeps the old 
 
 - Rotate the shared key (Settings, then Rotate key) if there is any chance the old one was ever visible.
 - Keep GitHub secret scanning on. Branch protection is optional for a one-person project.
-- Screenshots in `docs/images/` are demo data from `python tools/demo_ui.py`. Retake them only when the UI changes.
+- Screenshots in `docs/images/` are demo data. Retake them against an isolated instance with fake devices when the interface changes.
 - `docs/sessions/` are scrubbed working logs of the project.

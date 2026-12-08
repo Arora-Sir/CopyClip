@@ -4,7 +4,7 @@ The daemon under test is any executable that accepts the black-box flags:
 
     <command> --headless --no-clipboard --instance blackbox --config <file> --logs-dir <dir>
 
-Python passes with `python windows_app/tray.py`, the Rust build with `rust/target/debug/copyclip.exe`. Nothing here imports the daemon's code, so the same suites judge both implementations.
+Pass the full path of a built `copyclip.exe`. Nothing here imports the daemon's code, so the same suites judge both implementations.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ import urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
 
-from transports import framing  # noqa: E402  (pure functions, no daemon state)
+from tests.blackbox import framing  # noqa: E402  (pure functions, no daemon state)
 
 KEY_TEXT = "b" * 64
 KEY = KEY_TEXT.encode()

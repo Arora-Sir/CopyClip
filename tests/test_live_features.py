@@ -19,7 +19,7 @@ sys.path.insert(0, ROOT)
 import winclip  # noqa: E402
 import winimage  # noqa: E402
 
-LOG_PATH = os.path.join(ROOT, "logs", "copyclip.log")
+LOG_PATH = device_env.LOG_PATH
 import device_env  # noqa: E402
 
 TARGET_DEVICE = device_env.device_address("tab")

@@ -1,13 +1,13 @@
 # CopyClip: notes for AI coding assistants
 
-CopyClip syncs the clipboard between a Windows PC and Android devices over Tailscale. The Windows hub is Python today and is being ported to Rust on branch `feat/rust-hub`. The device helper is `android/ClipBridge.java`, run as a dex under the shell UID. Read README.md, ARCHITECTURE.md and docs/bugs/README.md before changing behaviour.
+CopyClip syncs the clipboard between a Windows PC and Android devices over Tailscale. The Windows app is written in Rust (`rust/`), with its interface in `ui/`. The earlier Python app is at git tag `archive/python-hub-final`. The device helper is `android/ClipBridge.java`, run as a dex under the shell UID. Read README.md, ARCHITECTURE.md and docs/bugs/README.md before changing behaviour.
 
 Personal, machine-specific instructions go in `CLAUDE.local.md`, which git ignores.
 
 ## Never
 
 - Regress the text path: `SET`, `CLIP`, `GET` and `DESC` must keep working byte for byte (docs/rust/PROTOCOL.md).
-- Add a runtime dependency to the Python code on main. The Rust code follows docs/adr/0002-dependency-rule.md.
+- Add a crate that does not meet docs/adr/0002-dependency-rule.md, or a third-party package to the Java helper or the Python tools.
 - Run anything as root on a device, or use `su`.
 - Commit, push, or merge to main without the maintainer's explicit yes. Show the staged diff, the message and the branch first.
 - Put personal data in a tracked file: device addresses, emails, account names, tokens, keys, personal paths. Run `python tools/privacy_scan.py` and `python tools/privacy_scan.py --history` before every push.
@@ -15,19 +15,18 @@ Personal, machine-specific instructions go in `CLAUDE.local.md`, which git ignor
 ## Always
 
 - Measure before concluding, and say when a cause is inferred rather than proven. Spike before building anything that depends on an unproven platform behaviour.
-- Reproduce a bug with a failing test before fixing it, then run `python tools/run_tests.py` (unit tier, safe anywhere).
-- Fix behaviour in Python first while Python is in production, then port the fix. Regenerate the vectors with `python tools/gen_vectors.py` when Python behaviour changes on purpose.
+- Reproduce a bug with a failing test before fixing it, then run `cargo test --workspace` in `rust/` and the black-box tier.
+- Treat `tests/vectors/` as frozen records. Edit a table by hand only when behaviour changes on purpose, and say so in the commit.
 - Keep one bug file per bug in docs/bugs/ with measured evidence, and keep its status honest: OPEN until confirmed in real use.
 
 ## Test tiers
 
 | Tier | Command | Touches |
 | --- | --- | --- |
-| unit | `python tools/run_tests.py` | nothing outside the process |
-| black-box | `python tools/run_tests.py --blackbox "python windows_app/tray.py"` | a second daemon with its own mutex, ports and temp state, an in-memory clipboard and fake devices. Safe beside a running CopyClip |
-| system | `COPYCLIP_SYSTEM_TESTS=1 python tools/run_tests.py --system` | the real Windows clipboard. Refuses while CopyClip runs |
+| rust | `cargo test --workspace` in `rust/` | the vectors and temp files, plus ignored real-clipboard tests |
+| tools | `python tools/run_tests.py` | nothing outside the process |
+| black-box | `python tools/run_tests.py --blackbox "<full path to copyclip.exe>"` | a second daemon with its own mutex, ports and temp state, an in-memory clipboard and fake devices. Safe beside a running CopyClip |
 | device | `COPYCLIP_DEVICE_TESTS=1 python tools/run_tests.py --device <script>` | real devices. Only with the maintainer's yes |
-| rust | `cargo test` in `rust/` on the Rust branch | the vectors and fakes, plus ignored real-clipboard tests |
 
 ## Devices
 
@@ -38,7 +37,7 @@ Personal, machine-specific instructions go in `CLAUDE.local.md`, which git ignor
 ## Git
 
 - Commit with the repository-local noreply identity only. No attribution trailers in commit messages.
-- Branch from main for each change. The Rust work lives on `feat/rust-hub`.
+- Branch from main for each change.
 
 ## Writing style for docs and comments
 
@@ -48,6 +47,6 @@ Personal, machine-specific instructions go in `CLAUDE.local.md`, which git ignor
 
 ## Where things are
 
-- docs/rust/ holds the port contract: protocol, quirks, runtime, control API, parity tests, baseline, cutover.
-- docs/adr/ holds the decisions behind the port.
+- docs/rust/ holds the behaviour contract (protocol, control API, runtime, quirks) and the record of the port.
+- docs/adr/ holds the design decisions.
 - `PROJECT_TRACKER.md` and `HANDOFF.md` are local, gitignored progress notes. Update them as you work when they exist.

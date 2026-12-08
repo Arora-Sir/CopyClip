@@ -10,3 +10,7 @@ At cutover the last Python commit is tagged `archive/python-hub`. Python stays i
 ## Consequences
 
 Two implementations live side by side for a while, and fixes during that time go to both. History keeps the Python hub for reference through the tag.
+
+## Outcome, 2026-12-08
+
+The owner ended the rollback window and the Python hub was removed. The last commit with it is tagged `archive/python-hub-final`. The interface moved to `ui/`. The clipboard helpers and the wire framing moved into `tests/` because the device scripts and the black-box harness use them.
