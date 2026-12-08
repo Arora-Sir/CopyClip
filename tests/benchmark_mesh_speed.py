@@ -28,9 +28,9 @@ sys.path.insert(0, ROOT)
 import winclip
 import winimage
 
-LOG_PATH = os.path.join(ROOT, "logs", "copyclip.log")
-CFG_PATH = os.path.join(ROOT, "config.json")
-CFG = json.load(open(CFG_PATH, encoding="utf-8"))
+from device_env import LOG_PATH, config
+
+CFG = config()
 DEV = {d["name"]: d["device"] for d in CFG["devices"] if d.get("enabled", True)}
 
 BRIDGE = "CLASSPATH=/data/local/tmp/clipbridge.dex app_process / com.mohitarora.copyclip.ClipBridge"
@@ -396,7 +396,7 @@ def main():
     print("=" * 100 + "\n")
 
     # Save to json and md for records
-    res_path = os.path.join(ROOT, "logs", "speed_benchmark_results.json")
+    res_path = os.path.join(ROOT, "speed_benchmark_results.json")
     with open(res_path, "w", encoding="utf-8") as fh:
         json.dump({
             "timestamp": time.time(),

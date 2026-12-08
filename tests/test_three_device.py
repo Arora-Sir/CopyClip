@@ -10,9 +10,7 @@ behind the keyguard.
 from __future__ import annotations
 
 import base64
-import json
 import os
-import shlex
 import subprocess
 import sys
 import threading
@@ -22,17 +20,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
 
-def daemon_command(*extra: str) -> list[str]:
-    """The daemon this script drives. COPYCLIP_DAEMON_CMD swaps in another build, such as the Rust exe."""
-    custom = os.environ.get("COPYCLIP_DAEMON_CMD")
-    if custom:
-        return [*shlex.split(custom, posix=False), *extra]
-    return [sys.executable, "-u", os.path.join(ROOT, "copyclip.py"), *extra]
 sys.path.insert(0, ROOT)
 
 import winclip  # noqa: E402
+from device_env import config, daemon_command  # noqa: E402
 
-CFG = json.load(open(os.path.join(ROOT, "config.json"), encoding="utf-8"))
+CFG = config()
 DEV = {d["name"]: d["device"] for d in CFG["devices"] if d.get("enabled", True)}
 BRIDGE = ("CLASSPATH=/data/local/tmp/clipbridge.dex app_process / "
           "com.mohitarora.copyclip.ClipBridge")

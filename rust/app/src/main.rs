@@ -1,6 +1,6 @@
 //! CopyClip: one clipboard across a Windows PC and Android devices over Tailscale.
 //!
-//! NOTE: Flags match `windows_app/tray.py`, so the black-box tier and the device scripts drive either build the same way.
+//! NOTE: The black-box tier and the device scripts drive the daemon through these flags, so keep their names stable.
 //! NOTE: GUI subsystem, so a start from Explorer, the Run key or the supervisor never opens a console window that kills the worker when closed.
 
 #![windows_subsystem = "windows"]

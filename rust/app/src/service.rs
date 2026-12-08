@@ -1,4 +1,4 @@
-//! What the window can ask the daemon to do. A port of windows_app/service.py, with no HTTP in it.
+//! What the window can ask the daemon to do. No HTTP in it.
 //!
 //! NOTE: The contract, every route and every reply shape, is docs/rust/CONTROL-API.md.
 

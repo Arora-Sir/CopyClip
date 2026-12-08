@@ -29,12 +29,6 @@ A small tray service keeps clipboards in sync. Click the tray icon to open the C
 | **Settings** | Everything configurable, with inline validation, an unsaved-changes bar, and a "Needs restart" tag on the few settings that cannot apply live |
 | **Tray menu / flyout** | Pause for 15 minutes, 1 hour or until resumed, per-device pause (remembered across restarts), send the current clipboard, recent pictures you can copy again, open the screenshots folder, quit. Optionally a compact flyout instead of the window |
 
-To see every screen without any device attached:
-
-```bash
-python tools/demo_ui.py --open        # add --degraded to see an offline device
-```
-
 | Activity with picture history | Tray flyout |
 | :--- | :--- |
 | ![Activity: recent pictures as thumbnails, click one to copy the full image](docs/images/activity.png) | ![Tray flyout: devices, recent pictures, quick actions](docs/images/flyout.png) |
@@ -43,9 +37,9 @@ python tools/demo_ui.py --open        # add --degraded to see an offline device
 | :--- | :--- | :--- |
 | ![Devices](docs/images/devices.png) | ![Logs](docs/images/logs.png) | ![Settings](docs/images/settings.png) |
 
-These screenshots come from `tools/demo_ui.py` with made-up devices and pictures. Nothing in them is real data.
+The screenshots show made-up devices and pictures, and were taken before the move to the Rust app, so small details differ.
 
-The window is a separate process: a chromeless app window of a Chromium browser you already have, in its own private profile, so it has its own taskbar entry and the CopyClip icon and never mixes with your browsing. CopyClip uses your default browser if it is Chromium based (Brave, Chrome, Edge, Vivaldi, Opera), then tries Edge, Brave and Chrome, and only then a normal browser tab. It is a single window by design: clicking the tray icon restores and focuses it, however fast you click, and never opens a second one. If it ever crashes or is closed, clipboard sync in the tray is untouched. See [BUG-018](docs/bugs/BUG-018-dashboard-tcl-crash-takes-down-sync.md) for why that matters.
+The window is drawn by the WebView2 runtime that ships with Windows 11. Closing it frees that memory, and a failure in the window never stops clipboard sync.
 
 ## What is different about it
 
@@ -53,7 +47,7 @@ The window is a separate process: a chromeless app window of a Chromium browser 
 - **Built around how Samsung actually behaves.** Samsung Continuity already mirrors a phone and a tablet, so CopyClip writes to one of them and lets Samsung distribute, then checks that the echo arrived and falls back to writing both if it did not. The clip's identity is its content hash, because Samsung rewrites clip labels.
 - **A locked phone cannot receive clips.** Android denies clipboard access under the lock screen. CopyClip queues the clip in a durable outbox and delivers it the moment you unlock, instead of losing it.
 - **Careful with sensitive clips.** One-time codes and password-manager copies are dropped by default. If you opt in, they stay out of Windows clipboard history and cloud sync, are never written to disk, and clear themselves after a timer.
-- **Zero third-party dependencies**, on purpose, so the sync path stays small and cannot be taken down by a package. Pure Python standard library on the PC; the on-device helper is one readable Java file built with the Android SDK.
+- **Small and self-contained.** One per-user installer, a Rust program with a short, audited list of libraries (`docs/adr/0002-dependency-rule.md`), and one readable Java file on the device.
 - **Measured, not assumed.** Every behaviour above comes from a device experiment written up in [docs/bugs](docs/bugs/README.md) before the code was built on it.
 
 ### Measured performance
@@ -73,30 +67,17 @@ Largest verified text clip: 93,247 characters, byte exact, including emoji, Deva
 
 ## Requirements
 
-- Windows 11 and Python 3.11 or newer (nothing to `pip install`).
+- Windows 11.
 - [Tailscale](https://tailscale.com) on the PC and the devices, so they can reach each other.
 - Android devices with Wireless debugging turned on, and `adb` (Android platform-tools) on the PC.
-- A Chromium based browser for the window (Edge ships with Windows 11; Brave and Chrome work too). Without one, a normal browser tab is used.
-- The Android SDK to build the on-device helper once: `powershell -File android\build_dex.ps1`.
 
 ## Quick start
 
-```bash
-# 1. Your own settings. config.json is git-ignored; it never gets committed.
-copy config.example.json config.json
-#    edit config.json: your device names and Tailscale addresses (or use the Devices screen later)
+1. Download the installer from the [releases page](https://github.com/Arora-Sir/CopyClip/releases) and run it. It installs for your user only.
+2. Open CopyClip from the tray, go to **Devices** and add each device with its Tailscale address and port 5555.
+3. Turn on **Start CopyClip when I sign in** in Settings.
 
-# 2. Build the on-device helper (once, and after editing android/ClipBridge.java)
-powershell -File android\build_dex.ps1
-
-# 3. Check connectivity
-python copyclip.py --status
-
-# 4. Run it: tray icon plus window, and it starts at sign-in on its own
-python windows_app\tray.py
-```
-
-Full runbook, including phone setup and the optional tiers: [SETUP.md](SETUP.md). A start-menu shortcut: `powershell -File windows_app\create_shortcut.ps1`.
+The Rust app is in alpha (4.0.0). The last stable release of the older Python app is [3.0.0](https://github.com/Arora-Sir/CopyClip/releases/tag/v3.0.0). Full runbook, including phone setup and the optional tiers: [SETUP.md](SETUP.md).
 
 ## Configuration
 
@@ -125,23 +106,23 @@ Devices are addressed by raw Tailscale IP, never by name, which avoids DNS resol
 ## Privacy and security
 
 - **Everything stays on your devices and your tailnet.** There is no server and no account.
-- **The window talks to the tray over loopback only.** The control API binds to `127.0.0.1`, needs a random per-run token, rejects foreign `Host` and `Origin` headers, and serves a fixed list of files. These rules are tested in [tests/unit/test_control_api.py](tests/unit/test_control_api.py).
-- **The shared key never leaves your machines.** `copyclip.key` and any `*.key` are git-ignored. Authentication between the PC and a device is a mutual HMAC-SHA256 challenge before any clipboard data is processed.
-- **Nothing personal is published.** `config.json`, logs, runtime state and local AI-assistant config are git-ignored. `python tools/privacy_scan.py` checks the repository for private IPs, personal paths, email addresses and secrets, and a unit test fails if it finds any. Details: [SECURITY.md](SECURITY.md).
+- **The window talks to the app over loopback only.** The control API binds to `127.0.0.1`, needs a random per-run token, rejects foreign `Host` and `Origin` headers, and serves a fixed list of files. The black-box tests in [tests/blackbox](tests/blackbox) check these rules.
+- **The shared key never leaves your machines**, unless you put it in a password protected backup. Authentication between the PC and a device is a mutual HMAC-SHA256 challenge before any clipboard data is processed.
+- **Nothing personal is published.** `config.json`, logs, runtime state and local AI-assistant config are git-ignored. `python tools/privacy_scan.py` checks the repository for private IPs, personal paths, email addresses and secrets, and a test fails if it finds any. Details: [SECURITY.md](SECURITY.md).
 
 Sensitive clips in more detail: Android apps tag one-time codes and passwords with `EXTRA_IS_SENSITIVE`. By default those clips are dropped at the device. With `allow_sensitive` on, they sync with `CF_CAN_INCLUDE_IN_HISTORY = 0` and `CF_CAN_UPLOAD_TO_CLOUD = 0` on Windows, stay in memory only (never in `outbox.json`), and clear after `sensitive_wipe_s` seconds. Copying anything else first cancels the pending clear.
 
 ## Testing and reliability
 
 ```bash
-python tools/run_tests.py                                  # 400+ unit tests, about a minute, no devices, no clipboard
-COPYCLIP_SYSTEM_TESTS=1 python tools/run_tests.py --system # real Windows clipboard, with the tray app closed
+cargo test --workspace                                      # in rust/, the logic and Windows code
+python tools/run_tests.py                                   # the repository tools
+python tools/run_tests.py --blackbox "<full path to copyclip.exe>"   # a built daemon driven from outside, no devices, no clipboard
 COPYCLIP_DEVICE_TESTS=1 python tools/run_tests.py --device tests/test_e2e.py   # real devices
 ```
 
-- Three tiers keep fast tests safe: unit tests never touch the clipboard or a device; the system tier refuses to run while CopyClip is running (it would sync test clips to your phones); the device tier needs an explicit opt-in. See [tests/README.md](tests/README.md).
-- Tests cover the wire protocol byte for byte, the HMAC framing (replay, tampering, malformed frames), the push listener and TCP transport over loopback, device reconnect supervision, the outbox and dedup, configuration validation, the control API's security rules, and the layering of the code itself.
-- Twenty-one documented bugs and device spikes, each with the evidence that found it, are in [docs/bugs](docs/bugs/README.md). A bug stays open until it is confirmed fixed in real use, not just when a test passes.
+- The black-box tier runs a second daemon with its own ports and fake devices, so it is safe beside a running CopyClip. The device tier needs an explicit opt-in. See [tests/README.md](tests/README.md).
+- Documented bugs and device spikes, each with the evidence that found it, are in [docs/bugs](docs/bugs/README.md). A bug stays open until it is confirmed fixed in real use, not just when a test passes.
 - Session logs from the work are in [docs/sessions](docs/sessions).
 
 ## Troubleshooting
@@ -152,33 +133,26 @@ COPYCLIP_DEVICE_TESTS=1 python tools/run_tests.py --device tests/test_e2e.py   #
 
 **A synced screenshot is missing from Win+V but pastes fine.** That is the default of `screenshot_exclude_from_history`: a large image was found to evict your other history entries. Turn it off in Settings to list synced images, and accept the eviction risk. See [BUG-005](docs/bugs/BUG-005-duplicate-screenshot-push.md).
 
-**Health check from a terminal:** `python copyclip.py --status`. If CopyClip is running it asks the running service instead of starting a second one.
+**Health check from a terminal:** `CopyClip.exe --status`. If CopyClip is running it asks the running service instead of starting a second one.
 
-**The window does not open, or opens slowly.** The tray tries each browser in turn and logs what happened to `logs\copyclip.log` (look for `copyclip.launcher`). A browser whose window was just closed can take 20 to 40 seconds to disappear, so each browser has up to four private profiles under `%LOCALAPPDATA%\CopyClip\ui-profile` and a new window uses a free one. The log line `exited without a window ... starting it again on another private profile` is that fallback at work. The folders hold no data you need, so they are safe to delete with CopyClip closed. Run `python windows_app\tray.py --legacy-ui` to use the old Tk window, and see the log in `logs\copyclip.log`.
+**The window does not open.** Check the Logs screen or `%LOCALAPPDATA%\CopyClip\logs\copyclip.log` for `copyclip.tray` lines. The window needs the WebView2 runtime, which the installer adds if it is missing.
 
 ## Project layout
 
 ```
 CopyClip/
-  copyclip.py              command-line entry point and wiring
-  winclip.py, winimage.py  Windows clipboard and image formats (raw ctypes, no dependencies)
-  config.example.json      copy to config.json and edit; config.json is never committed
-  windows_app/
-    tray.py                tray icon, menus, starts everything
-    service.py             what the window can ask the tray to do
-    control_api.py         local JSON API on 127.0.0.1 with a per-run token
-    launcher.py            opens the window (one window only) and the flyout
-    ui/                    index.html, app.css, app.js: the window itself
-  core/                    routing hub, config, dedup, outbox, policy, activity log, image header reader
-  nodes/                   one adapter per device kind: Windows clipboard, Android ClipBridge
-  transports/              adb, TCP, push listener, HMAC framing
-  domains/                 Samsung Continuity awareness
+  rust/app/                tray, windows, control API, device transports, supervisor
+  rust/crates/             copyclip-core (routing, policy, config, backup) and copyclip-platform (Windows code)
+  ui/                      index.html, app.css, app.js: the window
   android/                 ClipBridge source (Java) and build script
   android_app/             optional Android app for the manual Send Clip fallback
-  tools/                   run_tests.py, privacy_scan.py, demo_ui.py, banner/, device audit
-  tests/                   unit/ (no devices), system tier, device tier
-  docs/                    bugs/, sessions/, images/, PUBLISHING.md
+  termux/                  alternative device node
+  tools/                   run_tests.py, privacy_scan.py, measure_baseline.py, device audit
+  tests/                   black-box and device tests, shared vectors
+  docs/                    adr/, bugs/, rust/, sessions/, images/
 ```
+
+The Python app that preceded this one is kept at git tag `archive/python-hub-final`.
 
 Further reading: [ARCHITECTURE.md](ARCHITECTURE.md) (why the code is shaped this way), [SETUP.md](SETUP.md), [CONTRIBUTING.md](CONTRIBUTING.md), [docs/PUBLISHING.md](docs/PUBLISHING.md).
 

@@ -1,4 +1,4 @@
-//! Windows platform code for CopyClip. A port of winclip.py, winimage.py, core/single_instance.py and the shell helpers.
+//! Windows platform code for CopyClip.
 //!
 //! NOTE: Every retry and constant here is listed in docs/rust/QUIRKS.md with the bug that made it necessary.
 

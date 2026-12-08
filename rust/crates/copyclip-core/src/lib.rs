@@ -1,6 +1,7 @@
 //! CopyClip core: everything that decides where a clip goes, with no Windows or device code.
 //!
-//! NOTE: Each module is a port of the Python module of the same purpose. docs/rust/ is the contract, and tests/vectors/ holds the shared tables both implementations replay.
+//! NOTE: The modules were ported from the Python hub, kept at git tag `archive/python-hub-final`.
+//! NOTE: docs/rust/ is the behaviour contract, and tests/vectors/ holds tables recorded from the Python hub that the tests replay.
 
 pub mod activity;
 pub mod b64;

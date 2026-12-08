@@ -1,6 +1,6 @@
 //! Durable pending writes, one slot per target. A newer clip replaces an older undelivered one.
 //!
-//! NOTE: Same files as core/outbox.py, so Python and Rust can read each other's state during the rollback window.
+//! NOTE: The files keep the format of the Python hub, so state saved by 3.x still loads.
 //! NOTE: Images live in sidecar files under `<state>/outbox/`, text inline in outbox.json, sensitive clips only in memory.
 
 use std::collections::BTreeMap;

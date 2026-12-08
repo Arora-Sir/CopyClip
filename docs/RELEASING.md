@@ -8,7 +8,7 @@ Both jobs run on `windows-latest`, because the hub uses the Win32 clipboard and 
 
 | Job | Steps |
 | --- | --- |
-| `python` | privacy scan of tracked files, unit tier, black-box tier against `windows_app/tray.py`, ClipBridge dex build (uploaded as the `clipbridge-dex` artifact) |
+| `tools` | privacy scan of tracked files, tests of the repository tools, ClipBridge dex build (uploaded as the `clipbridge-dex` artifact) |
 | `rust` | dex build (the installer bundles it), `cargo fmt --check`, `cargo clippy -D warnings` on all targets, `cargo test`, debug build, black-box tier against the Rust daemon |
 
 Every action is pinned to a full commit SHA with its version in a comment. Dependabot proposes pin updates weekly. Before relying on a new pin, check that it exists with `gh api repos/<owner>/<action>/commits/<sha>`.

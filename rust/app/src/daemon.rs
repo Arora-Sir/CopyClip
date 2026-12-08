@@ -279,7 +279,7 @@ pub fn run(opts: Options) -> i32 {
         Ok(s) => {
             let body = json!({"port": s.port, "token": s.token, "pid": std::process::id()}).to_string();
             // The token goes into a temp file that is locked down while still empty, then renamed over control.json, so readers never see a partial file.
-            // NOTE: A rename on the same volume keeps the temp file's own (non-inherited) ACL, the same rule as windows_app/fileacl.py write_private.
+            // NOTE: A rename on the same volume keeps the temp file's own (non-inherited) ACL.
             let tmp = control_file.with_extension("json.tmp");
             let written = std::fs::write(&tmp, b"").and_then(|()| {
                 copyclip_platform::shell::restrict_to_current_user(&tmp);

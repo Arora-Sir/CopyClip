@@ -1,4 +1,4 @@
-//! Loopback HTTP control API plus the static UI. A port of windows_app/control_api.py.
+//! Loopback HTTP control API plus the static UI.
 //!
 //! NOTE: Bound to 127.0.0.1 on an ephemeral port. Every API call needs the per-run token as a header, or as the HttpOnly cookie with a matching Origin for writes.
 //! NOTE: The Host header must be this server's own loopback address, which defeats DNS rebinding. Only a fixed list of files is ever served.
@@ -25,15 +25,12 @@ pub struct ControlServer {
     server: Arc<Server>,
 }
 
-/// The folder holding index.html, app.js and app.css: beside the exe when installed, else the repo's windows_app/ui.
+/// The folder holding index.html, app.js and app.css: the `ui` folder beside the exe or in any folder above it.
 pub fn find_ui_dir() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let mut dir = exe.parent()?.to_path_buf();
-    if dir.join("ui").join("index.html").is_file() {
-        return Some(dir.join("ui"));
-    }
     loop {
-        let candidate = dir.join("windows_app").join("ui");
+        let candidate = dir.join("ui");
         if candidate.join("index.html").is_file() {
             return Some(candidate);
         }

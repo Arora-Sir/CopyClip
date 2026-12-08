@@ -1,7 +1,7 @@
 """Measure a CopyClip build's resource use the same way for Python and Rust. Standard library only.
 
     python tools/measure_baseline.py --pid 1234 --minutes 10          # a running daemon, idle RAM and CPU
-    python tools/measure_baseline.py --launch "python windows_app/tray.py" --minutes 2   # cold start in black-box mode
+    python tools/measure_baseline.py --launch "<full path to CopyClip.exe>" --minutes 2   # cold start in black-box mode
 
 Both modes sum the whole process tree (the daemon, its adb children, and WebView2 for the Rust window), sample every second, and print one JSON object. Run on an idle PC: the tool refuses when total CPU was above 10 percent over the 10 s before it starts, unless --force is given, and records the reading either way. Results go into docs/rust/BASELINE.md with the conditions printed here.
 """

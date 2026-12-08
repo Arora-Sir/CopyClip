@@ -1,4 +1,4 @@
-//! Routing: the only place that decides where a clip goes. A port of core/hub.py.
+//! Routing: the only place that decides where a clip goes.
 //!
 //! NOTE: Rules: never send a clip back to where it came from, leave the source's own domain alone, give every standalone node one copy, give each domain one write to its representative, and queue whatever cannot be delivered.
 //! NOTE: Nodes never call routing code directly. Their events go to one router thread, which also runs the tick, so a device pump thread can never block on the route lock.

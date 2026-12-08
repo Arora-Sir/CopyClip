@@ -18,11 +18,7 @@ never root, measure don't assume) apply to every step below and are not repeated
 - Read `ARCHITECTURE.md` in full, or at minimum the sections touching the layer the
   feature lands in (§3 anatomy of a copy, §4 moving parts, §6 reliability mechanisms).
   Read `README.md` for the user-facing shape of what already exists.
-- Identify which existing layers the feature can reuse untouched. `core/hub.py`,
-  `core/dedup.py`, and `domains/sync_domain.py` are content-agnostic by design — they
-  operate on bytes + MIME + hashes, never on a specific payload type. Most features should
-  not need to touch them beyond a narrow, well-justified addition (image sync's only
-  `hub.py` change was one size-gate branch).
+- Identify which existing layers the feature can reuse untouched. The hub, dedup and sync domain in `rust/crates/copyclip-core` are content-agnostic by design. They work on bytes, MIME types and hashes, so most features need no change there beyond a narrow, justified addition.
 
 ## 2. Sweep prior art before designing anything
 
@@ -91,13 +87,9 @@ in `ARCHITECTURE.md` §6):
 
 ## 6. Test at every layer you touched, live where it matters
 
-- Extend `tests/test_core.py` (pure logic — policy, outbox, dedup, hub) first; it runs in
-  under a second and catches the most mistakes per minute spent.
-- If the feature touches `nodes/android_node.py`'s wire protocol, extend
-  `tests/test_android_node.py` using its existing `FakeTransport` pattern.
-  If it touches Windows-side codec/API work, add a `tests/test_<feature>.py` following
-  `tests/test_imaging.py`'s shape (real system APIs where practical — e.g. Windows Imaging
-  Component for image decode — not everything needs to be mocked).
+- Add Rust unit tests in `copyclip-core` first (policy, outbox, dedup, hub). They run in seconds and catch the most mistakes per minute spent.
+- A change to the wire protocol needs a test beside the device node in `rust/app` and a row in `docs/rust/PROTOCOL.md`. Windows codec or API work is tested in `copyclip-platform`, with real system APIs where practical.
+- Run the black-box tier against the built exe (`tests/README.md`).
 - Then test live: build/push the real dex, run against real hardware. Confirm the specific
   regression risk directly — for any change near the clipboard, that means writing text
   before and after the change and confirming it round-trips identically, not just that the
