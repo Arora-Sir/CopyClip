@@ -443,7 +443,7 @@ dependencies = [
 
 [[package]]
 name = "copyclip"
-version = "4.0.0-alpha.1"
+version = "4.0.0-alpha.2"
 dependencies = [
  "chrono",
  "copyclip-core",
@@ -460,7 +460,7 @@ dependencies = [
 
 [[package]]
 name = "copyclip-core"
-version = "4.0.0-alpha.1"
+version = "4.0.0-alpha.2"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -478,7 +478,7 @@ dependencies = [
 
 [[package]]
 name = "copyclip-platform"
-version = "4.0.0-alpha.1"
+version = "4.0.0-alpha.2"
 dependencies = [
  "crc32fast",
  "flate2",
