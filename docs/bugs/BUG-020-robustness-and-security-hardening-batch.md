@@ -1,6 +1,9 @@
 # BUG-020: Robustness and security gaps found by the 2026-11-12 engineering audit and fuzzing
 
 ## Status
+CLOSED 2026-12-08. The hardening shipped, and the notes about Python modules no longer apply. The disk flush inside the routing lock was not rechecked in the Rust code.
+
+Earlier status:
 FIXED IN CODE with a regression test each (2026-11-12). **OPEN until confirmed in real use.** None of these were observed failing in production; each was read from the code and then pinned by a test before the fix.
 
 ## Severity

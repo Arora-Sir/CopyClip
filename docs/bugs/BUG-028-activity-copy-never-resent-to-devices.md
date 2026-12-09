@@ -1,6 +1,9 @@
 # BUG-028: Copying a clip from Activity never reached the other devices
 
 ## Status
+CLOSED 2026-12-08. Checked on the installed Rust app with text and with a picture.
+
+Earlier status:
 FIXED IN CODE on 2026-12-07 and checked on the owner's hub with a unique test text. OPEN until the owner confirms it in everyday use.
 
 ## Severity

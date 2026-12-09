@@ -95,3 +95,6 @@ acceptable tradeoff with the owner, not treated as a defect.
 **OPEN**: fix implemented and verified in live end-to-end testing (2026-09-17), including
 a real multi-tap long-screenshot capture. Per this project's convention, stays open until
 confirmed by ordinary daily use over time, not just this one test pass.
+
+## Live simulation, 2026-12-08
+`tests/test_scroll_capture_live.py` on a Galaxy Tab, against the Rust app, overwrote a screenshot under the same name with a taller one. The second version reached the PC clipboard in 3 seconds. A real scroll capture by hand has not been observed, so the report stays open.

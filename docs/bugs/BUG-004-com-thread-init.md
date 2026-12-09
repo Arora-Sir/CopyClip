@@ -2,7 +2,7 @@
 
 **Severity:** High — data loss, same shape as BUG-002
 **Status:** CONFIRMED, fixed in real use (2026-09-03)
-**Affects:** laptop (`predator-helios-300`); image sync from either Samsung device to the laptop
+**Affects:** laptop (`laptop`); image sync from either Samsung device to the laptop
 
 ---
 

@@ -1,6 +1,9 @@
 # BUG-022: Clicking the tray icon opened several browser windows, the window looked like a web page, and a white ring framed the content
 
 ## Status
+CLOSED 2026-12-08. The browser based window is removed, and the Tauri app keeps one main window.
+
+Earlier status:
 FIXED IN CODE and verified on the maintainer's PC (2026-11-13). **OPEN until confirmed in everyday use.**
 
 ## Severity

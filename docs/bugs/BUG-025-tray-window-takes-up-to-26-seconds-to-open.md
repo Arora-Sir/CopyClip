@@ -1,6 +1,9 @@
 # BUG-025: Clicking the tray icon sometimes took 16 to 26 seconds to show the window
 
 ## Status
+CLOSED 2026-12-08. The browser launcher is removed.
+
+Earlier status:
 FIXED IN CODE, unit-tested, and the live re-measurement is recorded below. **OPEN until confirmed in everyday use.**
 
 ## Severity

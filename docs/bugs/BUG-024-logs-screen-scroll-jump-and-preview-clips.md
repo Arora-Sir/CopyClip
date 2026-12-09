@@ -1,6 +1,9 @@
 # BUG-024: Logs screen jumped on open, startup warning sat top right, small preview images synced as clips
 
 ## Status
+CLOSED 2026-12-08 on the owner's instruction. Not reproduced in the automated screen check of 2026-12-07.
+
+Earlier status:
 FIXED IN CODE (2026-11-13), unit tested for the preview guard. **OPEN until confirmed in everyday use.**
 
 ## Symptoms

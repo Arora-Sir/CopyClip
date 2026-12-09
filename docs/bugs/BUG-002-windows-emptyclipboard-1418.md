@@ -2,7 +2,7 @@
 
 **Severity:** High — this is **data loss**, not cosmetic
 **Status:** CONFIRMED, fixed in real use (2026-09-03)
-**Affects:** laptop (`predator-helios-300`), any incoming clip
+**Affects:** laptop (`laptop`), any incoming clip
 
 ---
 

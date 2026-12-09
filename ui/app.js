@@ -496,7 +496,7 @@
     dialog((dlg) => {
       const f = {
         name: h("input", { class: "in", value: existing ? existing.name : "", "aria-label": "Name", maxlength: "32", autocomplete: "off" }),
-        label: h("input", { class: "in", value: (existing && existing.label) || "", "aria-label": "Display name", maxlength: "60", placeholder: "Optional, for example Galaxy S24 Ultra" }),
+        label: h("input", { class: "in", value: (existing && existing.label) || "", "aria-label": "Display name", maxlength: "60", placeholder: "Optional, for example Work phone" }),
         addr: h("input", { class: "in mono", value: existing ? existing.device : "", "aria-label": "Address", placeholder: "100.x.x.x:5555", autocomplete: "off" }),
         transport: h("select", { class: "in", "aria-label": "Connection" }, h("option", { value: "adb", text: "ADB over Tailscale (recommended)" }), h("option", { value: "tcp", text: "TCP with shared key" })),
         group: h("select", { class: "in", "aria-label": "Sync group" }, h("option", { value: "none", text: "None, standalone device" }),
