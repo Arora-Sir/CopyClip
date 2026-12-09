@@ -19,7 +19,7 @@ The daemon serves the window and a JSON API on one loopback port. The window is 
 
 ## Response format
 
-- JSON responses use `application/json`. Every response carries `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` and `Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'`.
+- JSON responses use `application/json`. Every response carries `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` and `Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.github.com; frame-ancestors 'none'`.
 - Errors are `{"error": "<message>", "problems": [<text>, ...]}` with the HTTP status. Config validation failures are 422 with the problem list.
 - Saved pictures (`/api/activity/<id>/image`) are sent as the raw image with `Cache-Control: private, max-age=300`.
 - HEAD is answered like GET without a body.
@@ -65,6 +65,7 @@ The daemon serves the window and a JSON API on one loopback port. The window is 
 | POST `/api/folders/open` | `{"which": "screenshots", "camera", "logs" or "device:<name>"}` | Opens Explorer. `{"opened": path}` |
 | POST `/api/send-clipboard` | | Sends this PC's current text to every device. `{"sent": chars}` |
 | POST `/api/pick-folder` | `{"initial": path}` | Native folder dialog. `{"path": ""}` when cancelled |
+| POST `/api/releases/open` | | Opens the releases page of this repository in the default browser. The address is fixed |
 | POST `/api/pick-file` | `{"save": bool, "suggested": name}` | Native dialog for a `.ccbackup` file. `{"path": ""}` when cancelled, 501 in headless mode. Rust only, like the three rows below (ADR 0011) |
 | POST `/api/backup/export` | `{"path", "password"?, "include_logs"?, "ui"?}` | Writes the backup. 400 unless the path is absolute and ends in `.ccbackup`, 422 for a short password. `{"saved", "path", "protected", "has_pairing_key", "log_files"}` |
 | POST `/api/backup/preview` | `{"path", "password"?}` | Changes nothing. `{"state": "needs_password"}`, `{"state": "wrong_password"}` or `{"state": "ready", "summary"}`. 422 for a damaged file or invalid settings |

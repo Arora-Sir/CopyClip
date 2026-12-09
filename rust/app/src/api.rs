@@ -17,7 +17,9 @@ use crate::service::{Reply, Service, ServiceError};
 const LOG: &str = "copyclip.api";
 const MAX_BODY: usize = 256 * 1024;
 const COOKIE: &str = "cc_token";
-const CSP: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'";
+// NOTE: api.github.com is reachable only for the update check the person starts in Settings.
+const CSP: &str =
+    "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.github.com; frame-ancestors 'none'";
 
 pub struct ControlServer {
     pub port: u16,
@@ -348,6 +350,7 @@ fn route(ctx: &Ctx, method: &Method, path: &str, q: &Map<String, Value>, body: &
                 "/api/restart" => ok(s.restart()),
                 "/api/quit" => ok(s.quit()),
                 "/api/pick-folder" => ok(s.pick_folder(&bs("initial"))),
+                "/api/releases/open" => ok(s.open_releases()),
                 "/api/pick-file" => ok(s.pick_file(body.get("save").and_then(Value::as_bool).unwrap_or(false), &bs("suggested"))),
                 "/api/backup/export" => ok(s.backup_export(body)),
                 "/api/backup/preview" => ok(s.backup_preview(body)),

@@ -107,7 +107,7 @@ Devices are addressed by raw Tailscale IP, never by name, which avoids DNS resol
 
 ## Privacy and security
 
-- **Everything stays on your devices and your tailnet.** There is no server and no account.
+- **Your clips stay on your devices and your tailnet.** There is no server and no account. The one request to the internet is the update check, made only when you press the button, which reads the public release list from GitHub.
 - **The window talks to the app over loopback only.** The control API binds to `127.0.0.1`, needs a random per-run token, rejects foreign `Host` and `Origin` headers, and serves a fixed list of files. The black-box tests in [tests/blackbox](tests/blackbox) check these rules.
 - **The shared key never leaves your machines**, unless you put it in a password protected backup. Authentication between the PC and a device is a mutual HMAC-SHA256 challenge before any clipboard data is processed.
 - **Nothing personal is published.** `config.json`, logs, runtime state and local AI-assistant config are git-ignored. `python tools/privacy_scan.py` checks the repository for private IPs, personal paths, email addresses and secrets, and a test fails if it finds any. Details: [SECURITY.md](SECURITY.md).
