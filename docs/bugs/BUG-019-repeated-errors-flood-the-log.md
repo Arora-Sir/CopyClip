@@ -1,6 +1,9 @@
 # BUG-019: One repeated failure writes thousands of identical tracebacks and pushes real history out of the log
 
 ## Status
+CLOSED 2026-12-08. The Rust app folds repeated messages, and its log from 2026-12-06 to 2026-12-08 (2,507 lines) holds no clipboard warning or error. The program that held the clipboard was never identified.
+
+Earlier status:
 PARTLY FIXED (2026-11-12). Log flooding and the unhandled adb timeouts are fixed in code. The root cause of the clipboard write storm below is **OPEN** and deliberately untouched.
 
 ## Severity

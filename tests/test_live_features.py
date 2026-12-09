@@ -19,8 +19,8 @@ sys.path.insert(0, ROOT)
 import winclip  # noqa: E402
 import winimage  # noqa: E402
 
-LOG_PATH = device_env.LOG_PATH
 import device_env  # noqa: E402
+LOG_PATH = device_env.LOG_PATH
 
 TARGET_DEVICE = device_env.device_address("tab")
 SS_DIR = device_env.screenshot_dir()
@@ -100,6 +100,9 @@ def test_screenshot_latency(device: str) -> None:
 
 def test_camera_auto_backup(device: str) -> None:
     print(f"\n[TEST 2] Camera auto-backup test on {device}...")
+    if not device_env.config().get("camera_backup", True):
+        print("SKIPPED: camera_backup is off in this config.")
+        return
     marker = get_log_offset()
     test_id = uuid.uuid4().hex[:8]
     local_tmp = os.path.join(ROOT, f"temp_cam_{test_id}.jpg")

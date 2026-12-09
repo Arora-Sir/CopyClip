@@ -14,7 +14,7 @@ Since Android 10, clipboard access is limited to the app with focus, the default
 privileged holder. Every project here is a different answer to that, and the answers are
 not equally good.
 
-**Measured on s24-ultra (Android 16, SDK 36):**
+**Measured on the phone (Android 16, SDK 36):**
 `appops get com.android.shell READ_CLIPBOARD` returns `allow`. The **shell UID is
 whitelisted**. That is the entire basis of CopyClip's design, and it is why we need no
 installed app while everything below does.

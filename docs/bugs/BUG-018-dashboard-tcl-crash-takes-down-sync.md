@@ -1,6 +1,9 @@
 # BUG-018: Opening the Tk dashboard crashes the whole tray process, and with it clipboard sync
 
 ## Status
+CLOSED 2026-12-08. The Tk window and the Python app are removed. The Rust window renders in separate WebView2 processes (ADR 0004).
+
+Earlier status:
 FIXED IN CODE (2026-11-12), **OPEN until confirmed in real use**. The window now runs in a separate process. The Edge app window itself could not be launched from the agent's sandbox, so its first real launch is unverified: run `python tools\demo_ui.py --open` once to confirm.
 
 ## Severity

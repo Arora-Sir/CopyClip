@@ -1,8 +1,8 @@
 # CopyClip
 
-![CopyClip: one clipboard across your Windows PC, Galaxy phone and tablet](docs/images/banner.png)
+![CopyClip: one clipboard across your Windows PC and your Android phones and tablets](docs/images/banner.png)
 
-**One clipboard across your Windows PC, your phone, your tablet and any other Android device. No cloud, no account, no app on the phone, no pip dependencies.**
+**One clipboard across your Windows PC, your phone, your tablet and any other Android device. No cloud, no account, no app on the phone, one installer on the PC.**
 
 Copy on any device, paste on any other. Text, images and screenshots, with a modern Windows window for status, history and settings.
 
@@ -12,7 +12,7 @@ copy on a phone    ->  the PC and every other device have it
 copy a screenshot  ->  pasteable everywhere, and saved to a folder on the PC
 ```
 
-> Status: used daily since August 2026 on one Windows 11 PC with a Galaxy phone, a Galaxy tablet and an old Pixel. The documented history of what broke and how it was fixed is in [docs/bugs](docs/bugs/README.md).
+> Status: used daily since August 2026 on one Windows 11 PC with a Samsung phone, a Samsung tablet and an old Pixel. It talks to devices through `adb`, so it needs Android and does not work with iPhone or iPad. The documented history of what broke and how it was fixed is in [docs/bugs](docs/bugs/README.md).
 
 ## The Windows app
 
@@ -27,17 +27,19 @@ A small tray service keeps clipboards in sync. Click the tray icon to open the C
 | **Activity** | Every clip that moved: where it came from, where it went, how long it took, and the reason when it was skipped. Text previews stay in memory on the PC; sensitive clips never get a preview. Every text or picture row has a copy button at its right end, and pictures show as thumbnails with a **Copy full image** button in the detail panel |
 | **Logs** | Live log with level, device and text filters, repeated errors folded into one line with a count, copy, export and archive |
 | **Settings** | Everything configurable, with inline validation, an unsaved-changes bar, and a "Needs restart" tag on the few settings that cannot apply live |
+| **Keyboard shortcuts** | Global keys for the flyout, each screen and pausing sync, changeable in Settings. A key another program already holds is shown as in use. Actions that send data stay off until you allow them |
+| **Backup and restore** | One file with settings, devices and shortcuts. With a password it is encrypted and carries the shared key, so a new PC can talk to your devices. You see what is in a file before restoring it |
 | **Tray menu / flyout** | Pause for 15 minutes, 1 hour or until resumed, per-device pause (remembered across restarts), send the current clipboard, recent pictures you can copy again, open the screenshots folder, quit. Optionally a compact flyout instead of the window |
 
-| Activity with picture history | Tray flyout |
+| Activity | Tray flyout |
 | :--- | :--- |
-| ![Activity: recent pictures as thumbnails, click one to copy the full image](docs/images/activity.png) | ![Tray flyout: devices, recent pictures, quick actions](docs/images/flyout.png) |
+| ![Activity: every clip with where it came from, where it went and a copy button](docs/images/activity.png) | ![Tray flyout: devices and quick actions](docs/images/flyout.png) |
 
 | Devices | Logs | Settings |
 | :--- | :--- | :--- |
 | ![Devices](docs/images/devices.png) | ![Logs](docs/images/logs.png) | ![Settings](docs/images/settings.png) |
 
-The screenshots show made-up devices and pictures, and were taken before the move to the Rust app, so small details differ.
+The screenshots show made-up devices and text from an isolated test setup.
 
 The window is drawn by the WebView2 runtime that ships with Windows 11. Closing it frees that memory, and a failure in the window never stops clipboard sync.
 
@@ -105,7 +107,7 @@ Devices are addressed by raw Tailscale IP, never by name, which avoids DNS resol
 
 ## Privacy and security
 
-- **Everything stays on your devices and your tailnet.** There is no server and no account.
+- **Your clips stay on your devices and your tailnet.** There is no server and no account. The one request to the internet is the update check, made only when you press the button, which reads the public release list from GitHub.
 - **The window talks to the app over loopback only.** The control API binds to `127.0.0.1`, needs a random per-run token, rejects foreign `Host` and `Origin` headers, and serves a fixed list of files. The black-box tests in [tests/blackbox](tests/blackbox) check these rules.
 - **The shared key never leaves your machines**, unless you put it in a password protected backup. Authentication between the PC and a device is a mutual HMAC-SHA256 challenge before any clipboard data is processed.
 - **Nothing personal is published.** `config.json`, logs, runtime state and local AI-assistant config are git-ignored. `python tools/privacy_scan.py` checks the repository for private IPs, personal paths, email addresses and secrets, and a test fails if it finds any. Details: [SECURITY.md](SECURITY.md).

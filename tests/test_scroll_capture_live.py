@@ -17,8 +17,8 @@ sys.path.insert(0, ROOT)
 
 import winclip  # noqa: E402
 
-LOG_PATH = device_env.LOG_PATH
 import device_env  # noqa: E402
+LOG_PATH = device_env.LOG_PATH
 
 TARGET_DEVICE = device_env.device_address("tab")
 
@@ -76,7 +76,7 @@ def test_scroll_capture() -> None:
         while time.time() - t0 < 8.0:
             time.sleep(0.1)
             log_text = read_log_since(marker)
-            if f"-> laptop: {len1} chars" in log_text or "screenshot backed up to" in log_text:
+            if f"-> laptop: {len1} bytes" in log_text or "screenshot backed up to" in log_text:
                 found_stage1 = True
                 break
 
@@ -97,7 +97,7 @@ def test_scroll_capture() -> None:
         while time.time() - t1 < 12.0:
             time.sleep(0.2)
             log_text = read_log_since(marker)
-            if f"-> laptop: {len2} chars" in log_text:
+            if f"-> laptop: {len2} bytes" in log_text:
                 found_stage2 = True
                 break
 

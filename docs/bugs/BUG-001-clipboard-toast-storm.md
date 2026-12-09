@@ -16,7 +16,7 @@
 - Copy on **laptop** -> tablet shows "Copied from S24_Ultra"; phone shows "Link to Windows
   pasted…", "Copied to your connected devices", **and sometimes** the Shell toast.
 - Link to Windows was switched **off** on both devices, yet its toasts persist, and
-  "Can't connect to laptop/predator" still appears occasionally.
+  "Can't connect to <laptop name>" still appears occasionally.
 
 Initial theory was that content was being copied repeatedly between devices.
 
@@ -32,7 +32,7 @@ readers, plus Samsung's own sync messages, fire for a single copy.
 | "Link to Windows pasted from your clipboard" | `com.samsung.android.mdx` `ClipboardRedirectorService` | No |
 | "Copied to your connected devices" | Samsung MCF, outgoing relay | No |
 | "Copied from your S10 Ultra / S24_Ultra" | Samsung MCF, incoming relay | No |
-| "Can't connect to laptop/predator" | `com.samsung.android.mdx.kit` `DeviceConnectionService` | No |
+| "Can't connect to <laptop name>" | `com.samsung.android.mdx.kit` `DeviceConnectionService` | No |
 
 ## Measured evidence
 
@@ -80,7 +80,7 @@ com.android.shell              READ_CLIPBOARD: allow; time=+6m38s ago
 ```
 
 `com.samsung.android.mdx.kit/.discovery.impl.viewImpl.DeviceConnectionService` is likewise
-still running, which produces "Can't connect to predator".
+still running, which produces "Can't connect to <laptop name>".
 
 Also worth knowing: **Samsung Keyboard (`com.samsung.android.honeyboard`) reads the
 clipboard as well**, so it can contribute a toast independently of anything here.
@@ -162,7 +162,7 @@ Takes effect immediately, no reboot.
 
 - `appops` may be reset by a Samsung update or a factory-style reset. Re-check with
   `python tools\device_audit.py` and compare against `DEVICE-STATE.md`.
-- **"Can't connect to predator" is not fixed by this.** It comes from
+- **"Can't connect to <laptop name>" is not fixed by this.** It comes from
   `mdx.kit/DeviceConnectionService`, which appops does not touch. Stopping it needs
   `pm disable-user --user 0 com.microsoft.appmanager` (or unpairing the PC in Phone Link).
   That is a larger hammer and remains the owner's call.

@@ -16,8 +16,8 @@ something and want to understand what you might break.
 
 CopyClip keeps one clipboard across three real, specific devices:
 
-- **predator-helios-300**: your Windows 11 laptop
-- **s24-ultra**: your Samsung Galaxy S24 Ultra phone
+- **laptop**: your Windows 11 laptop
+- **phone**: your Samsung Galaxy S24 Ultra phone
 - **tab-s10-ultra**: your Samsung Galaxy Tab S10 Ultra tablet
 
 Copy on any one of them, and the text shows up on the other two. No app is installed on

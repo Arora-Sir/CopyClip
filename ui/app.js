@@ -496,7 +496,7 @@
     dialog((dlg) => {
       const f = {
         name: h("input", { class: "in", value: existing ? existing.name : "", "aria-label": "Name", maxlength: "32", autocomplete: "off" }),
-        label: h("input", { class: "in", value: (existing && existing.label) || "", "aria-label": "Display name", maxlength: "60", placeholder: "Optional, for example Galaxy S24 Ultra" }),
+        label: h("input", { class: "in", value: (existing && existing.label) || "", "aria-label": "Display name", maxlength: "60", placeholder: "Optional, for example Work phone" }),
         addr: h("input", { class: "in mono", value: existing ? existing.device : "", "aria-label": "Address", placeholder: "100.x.x.x:5555", autocomplete: "off" }),
         transport: h("select", { class: "in", "aria-label": "Connection" }, h("option", { value: "adb", text: "ADB over Tailscale (recommended)" }), h("option", { value: "tcp", text: "TCP with shared key" })),
         group: h("select", { class: "in", "aria-label": "Sync group" }, h("option", { value: "none", text: "None, standalone device" }),
@@ -869,6 +869,47 @@
     } catch (e) { toast(errorText(e), "er"); }
   }
 
+  // ------------------------------------------------------------------ updates
+  // "4.0.0-alpha.2" as comparable parts. A release without a suffix ranks above its pre-releases.
+  function versionParts(tag) {
+    const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-([a-z]+)\.?(\d+)?)?$/i.exec(String(tag || "").trim());
+    return m ? [+m[1], +m[2], +m[3], m[4] ? 0 : 1, (m[4] || "").toLowerCase(), +(m[5] || 0)] : null;
+  }
+  function isNewer(a, b) {
+    const x = versionParts(a), y = versionParts(b);
+    if (!x || !y) return false;
+    for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] > y[i];
+    return false;
+  }
+  // One anonymous request, made only when the button is pressed. Nothing about this PC or CopyClip is sent with it.
+  async function newestRelease(current) {
+    const r = await fetch("https://api.github.com/repos/Arora-Sir/CopyClip/releases?per_page=15", { credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store" });
+    if (!r.ok) throw new Error(r.status === 403 ? "GitHub asks to try again later." : `GitHub answered ${r.status}.`);
+    const stableOnly = versionParts(current) && versionParts(current)[3] === 1;
+    return (await r.json()).filter((x) => !x.draft && (!stableOnly || !x.prerelease)).map((x) => x.tag_name)
+      .filter((t) => isNewer(t, current)).sort((a, b) => (isNewer(a, b) ? -1 : 1))[0] || null;
+  }
+
+  function updateGroup() {
+    if (!S.status || S.status.hotkeys === undefined) return null;
+    const current = S.status.version;
+    const text = h("span", { text: `You have ${current}. Asks GitHub only when you press the button.`, role: "status" });
+    const actions = h("div", { class: "row", style: "gap:8px" });
+    const check = h("button", { class: "btn", text: "Check for updates" });
+    check.addEventListener("click", async () => {
+      check.disabled = true; text.textContent = "Checking...";
+      try {
+        const tag = await newestRelease(current);
+        text.textContent = tag ? `${tag} is available. You have ${current}.` : `${current} is the newest version.`;
+        if (tag && !actions.querySelector(".pri")) actions.append(h("button", { class: "btn pri", text: "Open download page", onclick: guard(() => api("POST", "/api/releases/open", {})) }));
+      } catch (e) { text.textContent = `Could not check. ${e.message}`; }
+      check.disabled = false;
+    });
+    actions.append(check);
+    return h("div", { class: "setgroup" }, h("h2", { text: "Updates" }), h("section", { class: "card" },
+      h("div", { class: "sr" }, h("div", { class: "tx" }, h("b", { text: "New version" }), text), actions)));
+  }
+
   function backupGroup() {
     // Only the Rust build reports shortcuts, and only it has these actions.
     if (!S.status || S.status.hotkeys === undefined) return null;
@@ -1037,7 +1078,8 @@
         textRow("hub_ip", "This PC's address for devices", "Leave empty to detect the Tailscale address automatically.", "100.x.x.x", 180),
         selRow("log_level", "Log detail", "Debug shows every routing step and grows the log fast.", [["DEBUG", "Debug"], ["INFO", "Info"], ["WARNING", "Warnings"], ["ERROR", "Errors only"]]),
         keyRow),
-      backupGroup());
+      backupGroup(),
+      updateGroup());
     refresh(); deps();
     return page;
   }

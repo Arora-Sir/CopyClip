@@ -18,6 +18,8 @@ use crate::push::PushListener;
 
 mod backup;
 
+const RELEASES_PAGE: &str = "https://github.com/Arora-Sir/CopyClip/releases";
+
 const LOG: &str = "copyclip.service";
 const LOG_TAIL_BYTES: u64 = 768 * 1024;
 pub const SCREENS: [&str; 5] = ["overview", "devices", "activity", "logs", "settings"];
@@ -670,6 +672,12 @@ impl Service {
         }
         log::info!(target: LOG, "shared key rotated; {} connected device(s) updated", pushed.len());
         Ok(json!({"rotated": true, "updated_devices": pushed}))
+    }
+
+    /// Open the download page in the default browser. The address is fixed, so the page cannot make the app open anything else.
+    pub fn open_releases(&self) -> Reply {
+        copyclip_platform::shell::open_path(Path::new(RELEASES_PAGE)).map_err(|e| ServiceError::new(e, 500))?;
+        Ok(json!({"opened": true}))
     }
 
     pub fn open_folder(&self, which: &str) -> Reply {
