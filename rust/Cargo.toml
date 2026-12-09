@@ -22,7 +22,7 @@ base64 = "0.23"
 fancy-regex = "0.21"
 regex = "1"
 log = { version = "0.4", features = ["std"] }
-getrandom = "0.2"
+getrandom = "0.4"
 thiserror = "2"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 flate2 = "1"
