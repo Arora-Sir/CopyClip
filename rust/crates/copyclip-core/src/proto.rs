@@ -5,7 +5,7 @@
 
 use std::io::{BufRead, Write};
 
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 
 use crate::model::{ClipDescriptor, ClipPayload};
@@ -52,14 +52,14 @@ pub fn ct_eq(a: &[u8], b: &[u8]) -> bool {
 /// 16 random bytes as 32 lower-case hex characters.
 pub fn new_nonce() -> String {
     let mut buf = [0u8; 16];
-    getrandom::getrandom(&mut buf).expect("OS random source");
+    getrandom::fill(&mut buf).expect("OS random source");
     hex(&buf)
 }
 
 /// 32 random bytes as 64 hex characters, the format of copyclip.key.
 pub fn new_key_hex() -> String {
     let mut buf = [0u8; 32];
-    getrandom::getrandom(&mut buf).expect("OS random source");
+    getrandom::fill(&mut buf).expect("OS random source");
     hex(&buf)
 }
 
@@ -67,7 +67,7 @@ pub fn new_key_hex() -> String {
 pub fn new_token() -> String {
     use base64::Engine;
     let mut buf = [0u8; 24];
-    getrandom::getrandom(&mut buf).expect("OS random source");
+    getrandom::fill(&mut buf).expect("OS random source");
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(buf)
 }
 

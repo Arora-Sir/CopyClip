@@ -10,7 +10,7 @@ pub fn write_atomic(path: &Path, prefix: &str, data: &[u8]) -> std::io::Result<(
     let dir = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     std::fs::create_dir_all(dir)?;
     let mut rnd = [0u8; 6];
-    getrandom::getrandom(&mut rnd).map_err(|e| std::io::Error::other(e.to_string()))?;
+    getrandom::fill(&mut rnd).map_err(|e| std::io::Error::other(e.to_string()))?;
     let suffix: String = rnd.iter().map(|b| format!("{b:02x}")).collect();
     let tmp = dir.join(format!("{prefix}{suffix}.tmp"));
     let result = (|| {
