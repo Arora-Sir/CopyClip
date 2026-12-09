@@ -85,11 +85,11 @@ fn seal_with(content: &Content, password: Option<&str>, iterations: u32) -> Resu
         return Err(BackupError::WeakPassword);
     }
     let (mut salt, mut iv) = ([0u8; 16], [0u8; 12]);
-    getrandom::getrandom(&mut salt).map_err(|_| invalid("no random source"))?;
-    getrandom::getrandom(&mut iv).map_err(|_| invalid("no random source"))?;
+    getrandom::fill(&mut salt).map_err(|_| invalid("no random source"))?;
+    getrandom::fill(&mut iv).map_err(|_| invalid("no random source"))?;
     let plain = serde_json::to_vec(&plain_value(content, true)).map_err(|_| invalid("cannot encode the backup"))?;
     let cipher = Aes256Gcm::new_from_slice(&derive(password, &salt, iterations)).map_err(|_| invalid("cannot set up encryption"))?;
-    let data = cipher.encrypt(Nonce::from_slice(&iv), Payload { msg: &plain, aad: &header(iterations.into()) }).map_err(|_| invalid("encryption failed"))?;
+    let data = cipher.encrypt(&Nonce::from(iv), Payload { msg: &plain, aad: &header(iterations.into()) }).map_err(|_| invalid("encryption failed"))?;
     let root = json!({"format": FORMAT_SEALED, "version": VERSION, "kdf": KDF, "iterations": iterations,
         "salt": crate::b64::encode(&salt), "iv": crate::b64::encode(&iv), "data": crate::b64::encode(&data)});
     Ok(config::to_python_json(&root).into_bytes())
@@ -115,7 +115,9 @@ fn unseal(root: &Map<String, Value>, password: &str) -> Result<Vec<u8>, BackupEr
     }
     let cipher = Aes256Gcm::new_from_slice(&derive(password, &salt, iterations as u32)).map_err(|_| damaged())?;
     // NOTE: A wrong password and a changed file fail the same check, so both report a wrong password.
-    cipher.decrypt(Nonce::from_slice(&iv), Payload { msg: &data, aad: &header(iterations) }).map_err(|_| BackupError::WrongPassword)
+    cipher
+        .decrypt(&Nonce::try_from(iv.as_slice()).map_err(|_| damaged())?, Payload { msg: &data, aad: &header(iterations) })
+        .map_err(|_| BackupError::WrongPassword)
 }
 
 pub fn open(bytes: &[u8], password: Option<&str>) -> Result<Content, BackupError> {
