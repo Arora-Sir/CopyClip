@@ -26,3 +26,5 @@ Quit CopyClip before a device script that starts its own daemon. The scripts rea
 - A test that records current behaviour says so in a comment, so a deliberate change is visible in review.
 
 Device test notes, checked 2026-12-09: `test_e2e.py` and `test_three_device.py` start their own daemon, so run them with `COPYCLIP_DAEMON_CMD` set to the installed exe plus `--headless --replace`, which takes over from the running app and lets its watchdog bring it back afterwards. `test_three_device.py` needs the phone, the tablet and the Pixel all online. `test_large_image_transfer.py` needs `camera_backup` on, so switch it on through `PUT /api/config` for the run and back off afterwards. `test_scroll_capture_live.py` simulates the capture. A real one needs a person.
+
+Before a release that changes the encryption or hashing libraries, run `test_rust_backup_compat.py` with `COPYCLIP_RUST_EXE` set to the new build and `COPYCLIP_OLD_RUST_EXE` set to the previous release exe. It exports a password backup on one build and restores or previews it on the other, in both directions.

@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/copyclip-core", "crates/copyclip-platform", "app"]
 
 [workspace.package]
-version = "4.0.0-alpha.3"
+version = "4.0.0-alpha.4"
 edition = "2021"
 license = "Apache-2.0"
 rust-version = "1.85"
