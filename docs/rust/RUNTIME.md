@@ -1,44 +1,34 @@
 # Runtime: processes, start-up, files and threads
 
-How the daemon runs today (Python) and the shape it takes after the port (Rust plus a Tauri 2 window). Decisions are in `docs/adr/`.
+How the daemon runs: a Rust hub with a Tauri 2 window. The Python hub was removed and is kept at the git tag `archive/python-hub-final`. Decisions are in `docs/adr/`.
 
 ## Processes
-
-Today:
-
-```text
-pythonw.exe windows_app\tray.py      hub, device nodes, push listener, control API, tray icon
-  adb.exe -s <serial> shell -T ...   one per connected Android device, the ClipBridge line channel
-brave.exe or msedge.exe --app=...    the window, a separate browser process with a private profile
-```
-
-After the port:
 
 ```text
 CopyClip.exe                  supervisor, no window runtime, holds Local\CopyClipSupervisor, owns a kill-on-close job object
   CopyClip.exe --worker       hub, nodes, push listener and control API on std threads, tray and windows on the main thread
-    adb.exe ...               as today
+    adb.exe -s <serial> shell -T ...   one per connected Android device, the ClipBridge line channel
     msedgewebview2.exe        only while a window is open
 ```
 
-The worker holds `Local\CopyClipDaemonSingleton`, the same mutex as Python, so the two can never run together.
+The worker holds `Local\CopyClipDaemonSingleton`, so two hubs can never run together.
 
 ## Entry points and flags
 
 | Command | Purpose |
 | --- | --- |
-| `pythonw windows_app\tray.py` | Normal run with tray icon |
-| `tray.py --replace` | Stop the running instance (only if its image is python, pythonw, copyclip or copyclip_python) and take over |
-| `tray.py --open-ui` | Open the window after start |
-| `tray.py --legacy-ui` | Old Tk dashboard (not ported) |
-| `tray.py --config <file> --logs-dir <dir>` | Run on another config and log folder |
-| `tray.py --headless --no-clipboard --instance <name>` | No tray, window or autostart change, an in-memory clipboard and a separate mutex. Used by `tools/run_tests.py --blackbox` |
-| `python copyclip.py` | Console daemon without the tray and control API |
-| `python copyclip.py --status` | Report from the running daemon's API, or a one-shot connectivity check when none runs |
+| `CopyClip.exe` | Normal run: the supervisor starts the worker, with the tray icon |
+| `--replace` | Stop the running instance and take over |
+| `--open-ui` | Open the window after start |
+| `--config <file>`, `--logs-dir <dir>` | Run on another config and log folder |
+| `--headless --no-clipboard --instance <name>` | No tray, window or autostart change, an in-memory clipboard and a separate mutex. Used by `tools/run_tests.py --blackbox` |
+| `--headless --replace` | Console daemon that takes over from the running app. The device tests use it through `COPYCLIP_DAEMON_CMD` |
+| `--log-level <level>` | Override the configured level |
+| `--status` | Report from the running daemon's API |
+| `--import <folder>` | Copy config, key and state from an older install |
+| `--worker` | Internal, set by the supervisor |
 
-The Rust exe accepts the same flags, plus `--worker` (internal), `--import <folder>` (copy config, key and state from a Python install) and `--status`.
-
-## Start-up order (tray.py main)
+## Start-up order (`daemon.rs`)
 
 1. Parse flags. Load and validate config. Problems show a message box (stderr in headless) and exit with code 2.
 2. Set up logging into the logs folder.
@@ -55,12 +45,12 @@ The Rust exe accepts the same flags, plus `--worker` (internal), `--import <fold
 
 - Restart (`/api/restart`) starts a new daemon with the same flags plus `--replace` (and `--open-ui` outside headless). The new one terminates the old one and opens the window. Measured at about 2 s from click to window on 2026-11-19.
 - Quit (`/api/quit`, tray Quit) destroys the tray window, which ends the message loop and runs the exit steps.
-- Autostart is the HKCU Run value `CopyClip` pointing at pythonw and `tray.py`. The Rust build uses the Tauri autostart plugin, which writes the same key.
+- Autostart is the HKCU Run value `CopyClip`, written by the Tauri autostart plugin when Settings turns it on.
 - The maintainer's AutoHotkey fleet also restarts the tray when it is missing. Its guard must keep checking for a healthy instance before starting one, because a restart while sync was healthy caused BUG-008. The AHK scripts live outside this repository.
 
 ## Configuration
 
-`config.json` beside the code today, `%LOCALAPPDATA%\CopyClip\config.json` after the port. Unknown keys and keys starting with `_` are preserved on save. Saves are atomic (temp file in the same folder, fsync, replace). Validation messages are pinned in `tests/vectors/config.json`. Relative paths (`dex`, `key_file`, `state_dir`) resolve against the install folder.
+`%LOCALAPPDATA%\CopyClip\config.json`. Unknown keys and keys starting with `_` are preserved on save. Saves are atomic (temp file in the same folder, fsync, replace). Validation messages are pinned in `tests/vectors/config.json`. Relative paths (`dex`, `key_file`, `state_dir`) resolve against the install folder.
 
 | Key | Default | Range or values | Live reload |
 | --- | --- | --- | --- |
@@ -71,7 +61,7 @@ The Rust exe accepts the same flags, plus `--worker` (internal), `--import <fold
 | `key_file` | `"copyclip.key"` | text | restart |
 | `state_dir` | `"state"` | text | restart |
 | `max_chars` | 800000 | integer 1 to 50,000,000 | live |
-| `denylist_regex` | `[]` | list of Python regex patterns, matched with search | live |
+| `denylist_regex` | `[]` | list of regex patterns in Python syntax (fancy-regex), matched with search | live |
 | `allow_non_text` | false | bool | live |
 | `allow_images` | false | bool | live |
 | `max_image_bytes` | 62914560 | integer 1 to 1,073,741,824 | live |
@@ -104,7 +94,7 @@ The Rust exe accepts the same flags, plus `--worker` (internal), `--import <fold
 
 A config with a flat `device` and no `devices` (version 1) is migrated in memory to one device named `phone`.
 
-Settings only the Rust hub knows. The Python hub ignores them, so a rollback keeps working, and they stay out of the Python parity lists.
+Settings added in the Rust hub.
 
 | Key | Default | Values | Applied |
 | --- | --- | --- | --- |
@@ -131,17 +121,18 @@ Temp files are `.<name>-<random>.tmp` in the same folder. A file left behind by 
 
 | Thread | Job |
 | --- | --- |
-| Main | Tray message loop |
+| Main | Tray and window message loop |
 | `copyclip-winclip` | Clipboard listener window and its message loop |
+| `copyclip-router`, `copyclip-preview`, `copyclip-wipe` | Hub routing, text preview holds, sensitive clip wipe |
 | `copyclip-<device>` | Device supervisor: connect, pump inbound lines, reconnect with backoff |
-| `copyclip-adb-reader`, `copyclip-tcp-reader` | One per channel, lines into the transport inbox |
+| Reader threads, `copyclip-tcp-reader` | One per channel, lines into the transport inbox |
 | `copyclip-<device>-connect` | Runs the hub's on_connect off the pump thread |
 | `copyclip-tick` | Every 2 s: domain tick, read modes, outbox drain |
 | `copyclip-push`, `copyclip-push-client` | Push listener accept loop, one thread per connection |
-| `copyclip-api` | HTTP server, one thread per request |
-| Timers | Preview hold (2.5 s), sensitive wipe, pause expiry, restart and quit delays |
+| `copyclip-api`, `copyclip-api-req` | HTTP server, one thread per request |
+| `copyclip-hotkeys`, `copyclip-hotkey-worker`, `copyclip-tray-refresh` | Global shortcuts, their actions, tray menu refresh |
 
-`Hub._route_lock` serialises routing. `node.write()` runs under it, so a slow device write (up to the ACK wait) holds back other routing. The outbox drain takes the lock per entry, not for the whole drain. `winclip._ACCESS_LOCK` serialises every clipboard open inside the process.
+The hub keeps its routing state behind one mutex and routes on the `copyclip-router` thread (`hub.rs`). Clipboard access runs on the `copyclip-winclip` thread (`clipboard.rs`). Read those two files for the exact lock order before changing either.
 
 ## Never run two hubs
 

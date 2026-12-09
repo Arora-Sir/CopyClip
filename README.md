@@ -79,7 +79,7 @@ Largest verified text clip: 93,247 characters, byte exact, including emoji, Deva
 2. Open CopyClip from the tray, go to **Devices** and add each device with its Tailscale address and port 5555.
 3. Turn on **Start CopyClip when I sign in** in Settings.
 
-The Rust app is in alpha (4.0.0). The last stable release of the older Python app is [3.0.0](https://github.com/Arora-Sir/CopyClip/releases/tag/v3.0.0). Full runbook, including phone setup and the optional tiers: [SETUP.md](SETUP.md).
+The Rust app is in alpha. The latest build is [4.0.0-alpha.3](https://github.com/Arora-Sir/CopyClip/releases/tag/v4.0.0-alpha.3), a pre-release, and Settings can check for newer ones. The last stable release of the older Python app is [3.0.0](https://github.com/Arora-Sir/CopyClip/releases/tag/v3.0.0). Full runbook, including phone setup and the optional tiers: [SETUP.md](SETUP.md).
 
 ## Configuration
 

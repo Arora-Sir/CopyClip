@@ -1,5 +1,7 @@
 # Cutover from Python to Rust
 
+Status on 2026-12-09: done. The Rust app is on `main` and released as 4.0.0-alpha.3, and the Python hub was removed in one commit (PR 15). The rest of this page is the record of the plan. The Python code now lives only at the tag `archive/python-hub-final`.
+
 ## Preconditions
 
 - Every row of `PARITY-TESTS.md` is green against the exe.
@@ -21,7 +23,7 @@ The exe reads and writes `config.json`, the key file and every file in `state/` 
 
 ## Rollback during the window
 
-Quit the exe, then start `pythonw windows_app\tray.py --config "%LOCALAPPDATA%\CopyClip\config.json"`. The flag exists since plan step A3.
+Quit the exe, check out the tag `archive/python-hub-final` in a separate folder, and start `pythonw windows_app\tray.py --config "%LOCALAPPDATA%\CopyClip\config.json"` there.
 
 ## Python removal (after the rollback window)
 

@@ -2,7 +2,7 @@
 
 > Status, 2026-12-08: the Python hub is removed from `main` (tag `archive/python-hub-final`). The files in this folder that compare the two builds are a record of the port. PROTOCOL.md, CONTROL-API.md, RUNTIME.md and QUIRKS.md remain the behaviour contract, and Python file names in them refer to the tag.
 
-Status on 2026-11-25: the plan is approved, the BUG-026 handshake fix is live on main, the shared test vectors and the black-box tier are in place, and the Rust workspace has started on branch `feat/rust-hub`. Python stays in production until every parity row passes.
+Status on 2026-12-09: the Rust app is the only Windows app on `main` and the latest release is 4.0.0-alpha.3 (a pre-release, 3.0.0 is still Latest). Open before a full release: Narrator, high contrast and display scaling checks, a long soak, an idle-PC baseline, and the signing decision.
 
 ## Reading order
 
@@ -31,7 +31,7 @@ Status on 2026-11-25: the plan is approved, the BUG-026 handshake fix is live on
 
 - Code signing for the installer (SmartScreen). Costs money, the owner decides.
 - Soak length and rollback window length.
-- Minimum supported Rust version. The branch pins the toolchain it builds with.
+- Minimum supported Rust version. `rust/Cargo.toml` sets 1.85.
 
 ## Go or no-go
 

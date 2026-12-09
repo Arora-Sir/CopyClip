@@ -1,6 +1,6 @@
 # Window and quick panel improvements: plan
 
-Status: proposal, nothing built yet. Written 2026-12-06 against 4.0.0-alpha.1 after the owner reviewed the Overview, Activity, Devices, Logs and Settings screens in daily use. The global hotkeys work has its own plan, `HOTKEYS-AND-SHARE-PLAN.md`, and this plan builds on it.
+Status on 2026-12-09: partly built in 4.0.0-alpha.2 (text previews and copy buttons, full height Activity and Logs, the Always online or Occasional choice per device). Not built: pinned clips, search filters, clip history in the flyout. Written 2026-12-06 against 4.0.0-alpha.1 after the owner reviewed the Overview, Activity, Devices, Logs and Settings screens in daily use. The global hotkeys work has its own plan, `HOTKEYS-AND-SHARE-PLAN.md`, and this plan builds on it.
 
 ## What the owner asked for
 
@@ -20,7 +20,7 @@ Every point is numbered so the build and the tests can refer to it.
 
 ## What the code does today (checked)
 
-- `activityRow` in `windows_app/ui/app.js` draws Overview rows without a copy button and without any text. It shows only "Text, 27 characters" and the route. The copy button exists only when the row is clickable, which means only on the Activity screen.
+- `activityRow` in `ui/app.js` draws Overview rows without a copy button and without any text. It shows only "Text, 27 characters" and the route. The copy button exists only when the row is clickable, which means only on the Activity screen.
 - The occasional mark is a browser storage entry (`cc_quiet` in localStorage), not a setting. It belongs to one browser profile, so the Python hub's Chromium window and the Rust hub's WebView2 window each have their own list, and a reinstall or a cleared profile loses it. It is not in `config.json` and not in a backup.
 - The button text names the action, not the state. When it reads "Expect always online" the device is currently occasional, and when it reads "Mark as occasional" the device is currently expected online. That is the confusion described for the Pixel. The Overview banner Dismiss button sets the same mark with no explanation of the result.
 - Which devices are marked occasional cannot be read from the server, so I cannot say from the code whether the phone and tablet carry the mark. The Overview hero shows a note such as "pixel is marked occasional and offline" only when a marked device is offline, and no such note is showing, so no marked device is offline right now.
