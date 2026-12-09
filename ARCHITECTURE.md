@@ -14,31 +14,15 @@ something and want to understand what you might break.
 
 ## 1. What this is, in plain language
 
-CopyClip keeps one clipboard across three real, specific devices:
+CopyClip keeps one clipboard across a Windows PC and any number of Android devices. In the daily setup that is a Windows 11 laptop, a Samsung phone, a Samsung tablet and an old Pixel.
 
-- **laptop**: your Windows 11 laptop
-- **phone**: your Samsung Galaxy S24 Ultra phone
-- **tab-s10-ultra**: your Samsung Galaxy Tab S10 Ultra tablet
+Copy on any one of them, and the clip shows up on the others. No app is installed on the devices. No cloud service is involved: everything travels directly between your own devices over Tailscale, your private mesh network. There is no account to sign into. The PC side is one installer.
 
-Copy on any one of them, and the text shows up on the other two. No app is installed on
-either Samsung device. No cloud service is involved: everything travels directly between
-your own devices over Tailscale, your private mesh network. There's no account to sign into
-and nothing to `pip install`.
+The simplest way to picture it: **the PC is the brain.** It runs a small Rust program (the "hub") that watches the Windows clipboard and talks to each Android device over Tailscale. A phone and a tablet from Samsung do not talk to each other through CopyClip at all: they already mirror each other on their own, through Samsung's built-in "Continuity" feature (the same thing that lets you drag files between a Samsung phone and tablet). CopyClip treats "the phone and the tablet" as one Samsung group, writes to whichever one is reachable, and lets Samsung carry it to the other for free. Other Android devices are standalone and behave exactly like the PC.
 
-The simplest way to picture it: **the laptop is the brain.** It runs a small Python program
-(the "hub") that watches the Windows clipboard and talks to both Samsung devices over
-Tailscale. The phone and tablet don't talk to each other through CopyClip at all: they
-already mirror each other on their own, through Samsung's built-in "Continuity" feature
-(the same thing that lets you drag files between a Samsung phone and tablet). CopyClip
-treats "the phone and the tablet" as one Samsung pocket, writes to whichever one is
-reachable, and lets Samsung carry it to the other for free.
+An old Pixel (a 2016 phone on Android 10) is one such standalone device. Android before 11 has no persistent Wireless Debugging pairing, so keeping `adb` alive across the device's own reboots needs a manual step: see [BUG-009](docs/bugs/BUG-009-pixel-clipbridge-printstream-crash.md).
 
-**A fourth device, `pixel` (a 2016 Google Pixel), is supported but disabled by default**
-(`config.json`'s `"enabled": false`): standalone, no Samsung Continuity partner, would
-behave exactly like the laptop if turned on. Off because it's used only 1-2 days a month and
-has no non-root way to keep wireless adb alive across its own reboots (Android's persistent
-Wireless Debugging pairing doesn't exist before Android 11; this device's final OS version is
-Android 10): see `config.json`'s `_pixel` note and [BUG-009](docs/bugs/BUG-009-pixel-clipbridge-printstream-crash.md).
+CopyClip needs `adb`, so it works with Android only. It does not work with iPhone or iPad.
 
 ---
 
@@ -692,7 +676,7 @@ immediately as before, so a long-screenshot session lands as two synced images (
 
 ## 7. Tuning knobs
 
-All in [config.json](config.json) unless noted. Every value here was chosen for a specific
+All in `config.json` unless noted. Every value here was chosen for a specific
 reason: changing one is a real tradeoff, not a free lunch.
 
 | Key | Default | Controls | Tradeoff of changing it |
@@ -1262,12 +1246,6 @@ config line this section always promised.
 
 ---
 
-## 14. Windows app architecture
-
-The window is a Tauri 2 WebView2 window that loads the control API's own page, so the interface has no privileged bridge into the app. Closing a window destroys it. A window draws while cloaked and appears only once its page has painted (BUG-029). `docs/rust/CONTROL-API.md` lists every route, `docs/rust/RUNTIME.md` the process model, and `docs/adr/` the decisions, including the backup file (ADR 0011).
-
----
-
 ## 13. Where to go for more
 
 - [README.md](README.md): setup, config reference, troubleshooting, quick architecture
@@ -1278,3 +1256,9 @@ The window is a Tauri 2 WebView2 window that loads the control API's own page, s
   from prior art (scrcpy, ClipCascade, and others) and why.
 - [docs/rust/](docs/rust/README.md): the contract for the Rust port (protocol, quirks, runtime, control API, parity tests, baseline, cutover).
 - [docs/adr/](docs/adr/): the decisions behind the Rust port.
+
+---
+
+## 14. Windows app architecture
+
+The window is a Tauri 2 WebView2 window that loads the control API's own page, so the interface has no privileged bridge into the app. Closing a window destroys it. A window draws while cloaked and appears only once its page has painted (BUG-029). `docs/rust/CONTROL-API.md` lists every route, `docs/rust/RUNTIME.md` the process model, and `docs/adr/` the decisions, including the backup file (ADR 0011).

@@ -92,9 +92,15 @@ acceptable tradeoff with the owner, not treated as a defect.
      time (about 0.45% average), consistent with BUG-012's fix still holding.
 
 ## Status
-**OPEN**: fix implemented and verified in live end-to-end testing (2026-09-17), including
+**Earlier status, OPEN**: fix implemented and verified in live end-to-end testing (2026-09-17), including
 a real multi-tap long-screenshot capture. Per this project's convention, stays open until
 confirmed by ordinary daily use over time, not just this one test pass.
 
 ## Live simulation, 2026-12-08
 `tests/test_scroll_capture_live.py` on a Galaxy Tab, against the Rust app, overwrote a screenshot under the same name with a taller one. The second version reached the PC clipboard in 3 seconds. A real scroll capture by hand has not been observed, so the report stays open.
+
+## Real capture by hand, 2026-12-09
+A long screenshot taken by hand in the Gallery on the Galaxy Tab, against the Rust app (alpha.3). The first image arrived at 11:32:39 (1,211,013 bytes, 2960 by 1758, the single page). The stitched image arrived at 11:33:02, 23 seconds later (3,910,569 bytes, 1480 by 5952), reached the PC and was sent on to the phone in 0.84 seconds. The 45 second window held. A scripted capture is not possible, because the Samsung capture toolbar does not expose its scroll button to `uiautomator`.
+
+## Status
+**CLOSED 2026-12-09**: confirmed by a real long screenshot, both stages synced and the full image arrived.

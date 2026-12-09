@@ -1,6 +1,6 @@
 # Custom hotkeys and the future Quick Share: plan
 
-Status: proposal, nothing built. Written 2026-12-06 against 4.0.0-alpha.1. Decisions the owner must make are listed at the end.
+Status on 2026-12-09: the hotkeys part is built and shipped in 4.0.0-alpha.2 (ADR 0009). Quick Share is parked, and the recommendation is not to build it, because Quick Share and Taildrop already send files. Written 2026-12-06 against 4.0.0-alpha.1. Decisions the owner must make are listed at the end.
 
 ## What is wanted
 

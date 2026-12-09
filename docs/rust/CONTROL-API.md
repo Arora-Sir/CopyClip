@@ -1,12 +1,12 @@
 # Control API and window contract
 
-The daemon serves the window and a JSON API on one loopback port. The window is plain HTML and JavaScript (`windows_app/ui/`), so the same files run in a Chromium app window today and in the Tauri WebView2 window after the port. Code: `windows_app/control_api.py` (HTTP), `windows_app/service.py` (logic). Black-box checks: `tests/blackbox/test_api.py` and `test_fuzz.py`.
+The daemon serves the window and a JSON API on one loopback port. The window is plain HTML and JavaScript (`ui/`), shown in a Tauri WebView2 window. Code: `rust/app/src/api.rs` (HTTP), `rust/app/src/service.rs` (logic). Black-box checks: `tests/blackbox/test_api.py` and `test_fuzz.py`.
 
 ## Binding and discovery
 
 - Bound to `127.0.0.1` on an ephemeral port. Never on another interface.
-- A token of 24 random bytes, URL-safe base64 (`secrets.token_urlsafe(24)`), new on every start.
-- After the server starts, `<state_dir>/control.json` holds `{"port": <int>, "token": "<text>", "pid": <int>}`. It is deleted on a clean exit. `copyclip.py --status` and the tests find the daemon through it.
+- A token of 24 random bytes, URL-safe base64 (from the OS random source), new on every start.
+- After the server starts, `<state_dir>/control.json` holds `{"port": <int>, "token": "<text>", "pid": <int>}`. It is deleted on a clean exit. `CopyClip.exe --status` and the tests find the daemon through it.
 - The server queues up to 128 pending connections, because the window fires several requests at once and Windows refuses connections past a small backlog.
 
 ## Request checks, in order

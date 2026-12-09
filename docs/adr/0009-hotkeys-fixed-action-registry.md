@@ -22,7 +22,7 @@ The owner wants global keyboard shortcuts for CopyClip, set by the owner. Anythi
 
 1. Add a row to `ACTIONS` with an id, a label and a risk class, and the argument rule in `check_args`.
 2. Add the arm in `run_action` in `rust/app/src/hotkeys.rs`, calling an existing `Service` method.
-3. Add the entry to the add list in `shortcutsGroup` in `windows_app/ui/app.js`.
+3. Add the entry to the add list in `shortcutsGroup` in `ui/app.js`.
 4. Add a case to the tests in `hotkeys.rs` and, for a visible effect, to `tests/test_rust_hotkeys_live.py`.
 
 An Egress action gets its own confirmation text. A Disruptive action is refused by design and needs a new ADR.
