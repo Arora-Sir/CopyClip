@@ -66,6 +66,7 @@ The daemon serves the window and a JSON API on one loopback port. The window is 
 | POST `/api/send-clipboard` | | Sends this PC's current text to every device. `{"sent": chars}` |
 | POST `/api/pick-folder` | `{"initial": path}` | Native folder dialog. `{"path": ""}` when cancelled |
 | POST `/api/releases/open` | | Opens the releases page of this repository in the default browser. The address is fixed |
+| POST `/api/releases/installer` | `{"tag"}` | Starts the download of that release's installer in the default browser. Only an exact version tag such as `v4.0.0-alpha.4` is accepted, and the address is built from fixed parts. 400 otherwise |
 | POST `/api/pick-file` | `{"save": bool, "suggested": name}` | Native dialog for a `.ccbackup` file. `{"path": ""}` when cancelled, 501 in headless mode. Rust only, like the three rows below (ADR 0011) |
 | POST `/api/backup/export` | `{"path", "password"?, "include_logs"?, "ui"?}` | Writes the backup. 400 unless the path is absolute and ends in `.ccbackup`, 422 for a short password. `{"saved", "path", "protected", "has_pairing_key", "log_files"}` |
 | POST `/api/backup/preview` | `{"path", "password"?}` | Changes nothing. `{"state": "needs_password"}`, `{"state": "wrong_password"}` or `{"state": "ready", "summary"}`. 422 for a damaged file or invalid settings |

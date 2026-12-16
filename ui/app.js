@@ -886,28 +886,39 @@
     const r = await fetch("https://api.github.com/repos/Arora-Sir/CopyClip/releases?per_page=15", { credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store" });
     if (!r.ok) throw new Error(r.status === 403 ? "GitHub asks to try again later." : `GitHub answered ${r.status}.`);
     const stableOnly = versionParts(current) && versionParts(current)[3] === 1;
-    return (await r.json()).filter((x) => !x.draft && (!stableOnly || !x.prerelease)).map((x) => x.tag_name)
-      .filter((t) => isNewer(t, current)).sort((a, b) => (isNewer(a, b) ? -1 : 1))[0] || null;
+    const best = (await r.json()).filter((x) => !x.draft && (!stableOnly || !x.prerelease) && isNewer(x.tag_name, current))
+      .sort((a, b) => (isNewer(a.tag_name, b.tag_name) ? -1 : 1))[0];
+    if (!best) return null;
+    // NOTE: GitHub reports a SHA-256 for every release file, so the installer's hash can be shown without downloading it.
+    const setup = (best.assets || []).find((a) => /_x64-setup\.exe$/.test(a.name));
+    const digest = setup && /^sha256:[0-9a-f]{64}$/.test(setup.digest || "") ? setup.digest.slice(7) : "";
+    return { tag: best.tag_name, digest };
   }
 
   function updateGroup() {
     if (!S.status || S.status.hotkeys === undefined) return null;
     const current = S.status.version;
     const text = h("span", { text: `You have ${current}. Asks GitHub only when you press the button.`, role: "status" });
+    const hash = h("code", { style: "display:block;word-break:break-all;user-select:text" });
     const actions = h("div", { class: "row", style: "gap:8px" });
     const check = h("button", { class: "btn", text: "Check for updates" });
     check.addEventListener("click", async () => {
       check.disabled = true; text.textContent = "Checking...";
       try {
-        const tag = await newestRelease(current);
-        text.textContent = tag ? `${tag} is available. You have ${current}.` : `${current} is the newest version.`;
-        if (tag && !actions.querySelector(".pri")) actions.append(h("button", { class: "btn pri", text: "Open download page", onclick: guard(() => api("POST", "/api/releases/open", {})) }));
+        const found = await newestRelease(current);
+        text.textContent = found ? `${found.tag} is available. You have ${current}.` : `${current} is the newest version.`;
+        hash.textContent = found && found.digest ? `Installer SHA-256: ${found.digest}` : "";
+        actions.querySelectorAll(".found").forEach((b) => b.remove());
+        if (found) {
+          actions.append(h("button", { class: "btn pri found", text: "Download installer", onclick: guard(() => api("POST", "/api/releases/installer", { tag: found.tag })) }));
+          actions.append(h("button", { class: "btn found", text: "Release page", onclick: guard(() => api("POST", "/api/releases/open", {})) }));
+        }
       } catch (e) { text.textContent = `Could not check. ${e.message}`; }
       check.disabled = false;
     });
     actions.append(check);
     return h("div", { class: "setgroup" }, h("h2", { text: "Updates" }), h("section", { class: "card" },
-      h("div", { class: "sr" }, h("div", { class: "tx" }, h("b", { text: "New version" }), text), actions)));
+      h("div", { class: "sr" }, h("div", { class: "tx" }, h("b", { text: "New version" }), text, hash), actions)));
   }
 
   function backupGroup() {

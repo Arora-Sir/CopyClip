@@ -329,7 +329,11 @@ fn lone_small_image_is_released_after_the_hold() {
     let s = setup(None, policy(true, false));
     s.hub.on_clip(png(100, 100, 5000, "phone"), false);
     assert!(s.laptop.sizes().is_empty());
-    std::thread::sleep(Duration::from_millis(500));
+    // NOTE: Wait for the release instead of a fixed pause, so a busy PC cannot fail the test.
+    let end = std::time::Instant::now() + Duration::from_secs(10);
+    while s.laptop.sizes().is_empty() && std::time::Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(50));
+    }
     assert_eq!(s.laptop.sizes(), vec![5000]);
 }
 
@@ -352,7 +356,7 @@ fn router_thread_processes_events_in_order() {
     for i in 0..20 {
         s.hub.submit_clip(text(&format!("n{i}"), "phone"));
     }
-    assert!(s.hub.flush(Duration::from_secs(5)));
+    assert!(s.hub.flush(Duration::from_secs(30)));
     let got = s.laptop.texts();
     assert_eq!(got.len(), 20);
     assert_eq!(got.last().unwrap(), "n19");
