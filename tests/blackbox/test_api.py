@@ -19,6 +19,12 @@ class ApiTests(unittest.TestCase):
         self.assertTrue(s["nodes"]["dev1"]["available"])
         self.assertEqual(s["nodes"]["dev1"]["transport"], "tcp")
 
+    def test_installer_download_refuses_anything_but_a_version_tag(self):
+        # NOTE: A valid tag would open a browser, so only refusals are driven here.
+        for tag in ("", "4.0.0", "v4.0.0/../x", "v4.0.0?x=1", "https://evil.example/a.exe", "v4.0.0-Alpha.1"):
+            status, body, _ = self.t.request("POST", "/api/releases/installer", body={"tag": tag})
+            self.assertEqual(status, 400, tag)
+
     def test_api_needs_the_token(self):
         for token in (None, "", "wrong-token"):
             status, body, _ = self.t.request("GET", "/api/status", token=token)

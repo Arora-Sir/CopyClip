@@ -351,6 +351,7 @@ fn route(ctx: &Ctx, method: &Method, path: &str, q: &Map<String, Value>, body: &
                 "/api/quit" => ok(s.quit()),
                 "/api/pick-folder" => ok(s.pick_folder(&bs("initial"))),
                 "/api/releases/open" => ok(s.open_releases()),
+                "/api/releases/installer" => ok(s.open_installer(&bs("tag"))),
                 "/api/pick-file" => ok(s.pick_file(body.get("save").and_then(Value::as_bool).unwrap_or(false), &bs("suggested"))),
                 "/api/backup/export" => ok(s.backup_export(body)),
                 "/api/backup/preview" => ok(s.backup_preview(body)),

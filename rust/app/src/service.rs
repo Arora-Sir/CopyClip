@@ -19,6 +19,29 @@ use crate::push::PushListener;
 mod backup;
 
 const RELEASES_PAGE: &str = "https://github.com/Arora-Sir/CopyClip/releases";
+const RELEASE_DOWNLOADS: &str = "https://github.com/Arora-Sir/CopyClip/releases/download";
+
+/// The installer address for a release tag such as `v4.0.0-alpha.4`, or None for anything that is not exactly a version tag.
+/// NOTE: The caller passes text that came from a web page, so only digits, one lower-case word and dots can reach the address.
+fn installer_url(tag: &str) -> Option<String> {
+    let version = tag.strip_prefix('v')?;
+    let (core, pre) = match version.split_once('-') {
+        Some((c, p)) => (c, Some(p)),
+        None => (version, None),
+    };
+    let number = |s: &str| !s.is_empty() && s.len() <= 4 && s.bytes().all(|b| b.is_ascii_digit());
+    let parts: Vec<&str> = core.split('.').collect();
+    if parts.len() != 3 || !parts.iter().all(|p| number(p)) {
+        return None;
+    }
+    if let Some(p) = pre {
+        let (word, n) = p.split_once('.')?;
+        if word.is_empty() || word.len() > 12 || !word.bytes().all(|b| b.is_ascii_lowercase()) || !number(n) {
+            return None;
+        }
+    }
+    Some(format!("{RELEASE_DOWNLOADS}/{tag}/CopyClip_{version}_x64-setup.exe"))
+}
 
 const LOG: &str = "copyclip.service";
 const LOG_TAIL_BYTES: u64 = 768 * 1024;
@@ -680,6 +703,13 @@ impl Service {
         Ok(json!({"opened": true}))
     }
 
+    /// Start the download of the installer for a release in the default browser. Only an exact version tag is accepted.
+    pub fn open_installer(&self, tag: &str) -> Reply {
+        let url = installer_url(tag).ok_or_else(|| ServiceError::bad("that is not a release version"))?;
+        copyclip_platform::shell::open_path(Path::new(&url)).map_err(|e| ServiceError::new(e, 500))?;
+        Ok(json!({"opened": true}))
+    }
+
     pub fn open_folder(&self, which: &str) -> Reply {
         let cfg = self.cfg_or_defaults();
         let target = if which == "logs" {
@@ -807,6 +837,33 @@ fn open_path(_p: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn installer_address_accepts_only_exact_version_tags() {
+        assert_eq!(
+            installer_url("v4.0.0-alpha.4").as_deref(),
+            Some("https://github.com/Arora-Sir/CopyClip/releases/download/v4.0.0-alpha.4/CopyClip_4.0.0-alpha.4_x64-setup.exe")
+        );
+        assert_eq!(installer_url("v4.1.0").as_deref(), Some("https://github.com/Arora-Sir/CopyClip/releases/download/v4.1.0/CopyClip_4.1.0_x64-setup.exe"));
+        for bad in [
+            "",
+            "4.0.0",
+            "v4.0",
+            "v4.0.0.1",
+            "v4.0.0-alpha",
+            "v4.0.0-Alpha.1",
+            "v4.0.0-alpha.1/x",
+            "v4.0.0/../x",
+            "v4.0.0?x=1",
+            "v4.0.0 ",
+            "v4.0.0-alpha.1.2",
+            "v-1.0.0",
+            "v4.0.0-.1",
+            "v99999.0.0",
+        ] {
+            assert_eq!(installer_url(bad), None, "{bad}");
+        }
+    }
 
     #[test]
     fn log_parsing_folds_repeats_and_attaches_detail() {
