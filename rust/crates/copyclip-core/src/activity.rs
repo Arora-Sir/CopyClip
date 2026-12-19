@@ -40,8 +40,8 @@ pub struct ActivityEvent {
     pub fingerprint: String,
     pub sensitive: bool,
     pub preview: Option<String>,
-    /// Saved picture on this PC. Never sent to the window.
-    #[serde(skip)]
+    /// Saved picture on this PC. Encrypted in SQLite and never sent to the window.
+    #[serde(default)]
     pub file: Option<PathBuf>,
     #[serde(skip)]
     pub saved_image: bool,
@@ -53,6 +53,19 @@ pub struct ActivityEvent {
 
 impl ActivityEvent {
     pub fn to_json(&self) -> Value {
+        let (has_image, image_state) = if self.saved_image {
+            (true, "available")
+        } else if let Some(path) = self.file.as_deref() {
+            if !path.is_file() {
+                (false, "missing")
+            } else if is_previewable_image(path) {
+                (true, "available")
+            } else {
+                (false, "unsupported")
+            }
+        } else {
+            (false, "none")
+        };
         json!({
             "id": self.id,
             "ts": self.ts,
@@ -66,10 +79,15 @@ impl ActivityEvent {
             "fingerprint": self.fingerprint,
             "sensitive": self.sensitive,
             "preview": self.preview,
-            "has_image": self.file.is_some() || self.saved_image,
+            "has_image": has_image,
+            "image_state": image_state,
             "has_text": self.text.as_deref().is_some_and(|t| !t.is_empty()),
         })
     }
+}
+
+fn is_previewable_image(path: &std::path::Path) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg" | "webp"))
 }
 
 /// The row's overall status from its targets. One device that took the clip is a delivery.
@@ -295,7 +313,7 @@ impl ActivityLog {
         };
         let mut saved = self.archive.as_ref().map_or_else(Vec::new, |archive| archive.list(limit, after, before, &matches));
         for e in &mut saved {
-            e.file = events.iter().find(|live| live.id == e.id).and_then(|live| live.file.clone());
+            e.file = events.iter().find(|live| live.id == e.id).and_then(|live| live.file.clone()).or_else(|| e.file.take());
             if !previews {
                 e.preview = None;
                 e.text = None;
@@ -319,8 +337,10 @@ impl ActivityLog {
     }
 
     pub fn set_file(&self, id: u64, path: PathBuf) {
-        if let Some(e) = self.events.lock().unwrap().iter_mut().find(|e| e.id == id) {
+        let mut events = self.events.lock().unwrap();
+        if let Some(e) = events.iter_mut().find(|e| e.id == id) {
             e.file = Some(path);
+            self.update_archived(e);
         }
     }
 
@@ -337,11 +357,13 @@ impl ActivityLog {
 
     pub fn get_file(&self, id: u64) -> Option<PathBuf> {
         let events = self.events.lock().unwrap();
-        let event = events.iter().find(|e| e.id == id)?;
-        if event.archived {
-            self.archive.as_ref()?.find(id)?;
+        if let Some(event) = events.iter().find(|e| e.id == id) {
+            if event.archived {
+                return self.archive.as_ref()?.find(id)?.file.or_else(|| event.file.clone());
+            }
+            return event.file.clone();
         }
-        event.file.clone()
+        self.archive.as_ref()?.find(id)?.file
     }
 
     pub fn saved_image(&self, id: u64) -> Option<(Vec<u8>, &'static str)> {

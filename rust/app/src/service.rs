@@ -269,6 +269,7 @@ impl Service {
         });
         match (path, mime) {
             (Some(p), Some(m)) if p.is_file() => Ok((p, m)),
+            (Some(_), Some(_)) => Err(ServiceError::new("Original image file was moved or deleted.", 404)),
             _ => Err(ServiceError::new("that picture is no longer available", 404)),
         }
     }

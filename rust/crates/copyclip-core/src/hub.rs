@@ -699,7 +699,7 @@ impl Hub {
             text: payload.text(),
             image: (kind == "image" && status != Some("skipped")).then_some((payload.mime.as_str(), payload.data.as_ref())),
         });
-        if kind == "image" && !payload.sensitive {
+        if (kind == "image" || kind == "camera") && !payload.sensitive {
             if let Some(path) = self.node("laptop").and_then(|l| l.saved_path(payload.sha256())) {
                 self.activity.set_file(id, path);
             }

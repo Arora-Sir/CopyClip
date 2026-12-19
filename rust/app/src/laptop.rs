@@ -121,6 +121,7 @@ impl Saver {
         match result {
             Ok(path) => {
                 copyclip_platform::shell::notify_file(&path, false);
+                self.remember(p.sha256(), path.clone());
                 log::info!(target: LOG, "[{name}] camera photo backed up to {} ({} bytes)", path.display(), p.size());
             }
             Err(e) => log::warn!(target: LOG, "[{name}] camera photo backup failed: {e}"),

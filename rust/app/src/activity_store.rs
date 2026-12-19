@@ -888,4 +888,122 @@ mod tests {
         assert_eq!(reopened.get_text(keep).as_deref(), Some("keep row"));
         assert!(reopened.get_text(remove).is_none());
     }
+
+    #[test]
+    fn pointer_only_mode_persists_encrypted_file_path_without_exposing_it_or_deleting_originals() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("activity.sqlite3");
+        let screenshot = dir.path().join("Temporary_Screenshot_Unique_Marker.png");
+        let bytes = b"pointer-only png bytes";
+        std::fs::write(&screenshot, bytes).unwrap();
+        let open = || ActivityLog::new(10, true).with_archive(Box::new(ActivityStore::open_with_boot(path.clone(), true, Some("boot-a".into()))));
+
+        let log = open();
+        log.configure_retention(Some(RetentionPolicy::RECOMMENDED)).unwrap();
+        let id = log.record(RecordArgs { kind: "image", size: bytes.len() as u64, origin: "phone", image: Some(("image/png", bytes)), ..Default::default() });
+        log.set_file(id, screenshot.clone());
+        assert!(log.saved_image(id).is_none());
+        drop(log);
+
+        // Raw SQLite file must not contain plaintext path marker.
+        let raw = std::fs::read(&path).unwrap();
+        assert!(!raw.windows(20).any(|w| w == b"Temporary_Screenshot"));
+
+        // After reopen, pointer still resolves and API JSON never leaks local path.
+        let reopened = open();
+        assert_eq!(reopened.get_file(id), Some(screenshot.clone()));
+        let row = reopened.list(10, 0, Some("image"), None, None, None).into_iter().find(|r| r["id"] == id).unwrap();
+        assert_eq!(row["has_image"], true);
+        assert_eq!(row["image_state"], "available");
+        assert!(!row.to_string().contains("Temporary_Screenshot"));
+
+        // Disabling text previews keeps image file pointer intact.
+        reopened.set_previews(false).unwrap();
+        assert_eq!(reopened.get_file(id), Some(screenshot.clone()));
+
+        // Clearing Activity removes the row/pointer but never deletes the original file.
+        reopened.clear().unwrap();
+        assert!(reopened.get_file(id).is_none());
+        assert_eq!(std::fs::read(&screenshot).unwrap(), bytes);
+    }
+
+    #[test]
+    fn deleted_original_marks_pointer_missing_unless_backup_copy_exists() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("activity.sqlite3");
+        let ptr_only_file = dir.path().join("shot_ptr.png");
+        let backed_up_file = dir.path().join("shot_bak.png");
+        let bytes = b"sample image payload";
+        std::fs::write(&ptr_only_file, bytes).unwrap();
+        std::fs::write(&backed_up_file, bytes).unwrap();
+        let open = || ActivityLog::new(10, true).with_archive(Box::new(ActivityStore::open_with_boot(path.clone(), true, Some("boot-a".into()))));
+
+        let log = open();
+        log.configure_retention(Some(RetentionPolicy::RECOMMENDED)).unwrap();
+        let ptr_id = log.record(RecordArgs { kind: "image", origin: "phone", image: Some(("image/png", bytes)), ..Default::default() });
+        log.set_file(ptr_id, ptr_only_file.clone());
+
+        log.configure_retention(Some(RetentionPolicy { save_images: true, ..RetentionPolicy::RECOMMENDED })).unwrap();
+        let bak_id = log.record(RecordArgs { kind: "image", origin: "phone", image: Some(("image/png", bytes)), ..Default::default() });
+        log.set_file(bak_id, backed_up_file.clone());
+        drop(log);
+
+        std::fs::remove_file(&ptr_only_file).unwrap();
+        std::fs::remove_file(&backed_up_file).unwrap();
+
+        let reopened = open();
+        let rows = reopened.list(10, 0, Some("image"), None, None, None);
+        let ptr_row = rows.iter().find(|r| r["id"] == ptr_id).unwrap();
+        let bak_row = rows.iter().find(|r| r["id"] == bak_id).unwrap();
+        assert_eq!(ptr_row["has_image"], false);
+        assert_eq!(ptr_row["image_state"], "missing");
+        assert_eq!(bak_row["has_image"], true);
+        assert_eq!(bak_row["image_state"], "available");
+        assert_eq!(reopened.saved_image(bak_id), Some((bytes.to_vec(), "image/png")));
+    }
+
+    #[test]
+    fn camera_pointer_persists_without_duplicating_bytes_into_images_table() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("activity.sqlite3");
+        let photo = dir.path().join("Photo_2026.jpg");
+        let heic = dir.path().join("Photo_2026.heic");
+        std::fs::write(&photo, b"jpeg bytes").unwrap();
+        std::fs::write(&heic, b"heic bytes").unwrap();
+        let open = || ActivityLog::new(10, true).with_archive(Box::new(ActivityStore::open_with_boot(path.clone(), true, Some("boot-a".into()))));
+
+        let log = open();
+        log.configure_retention(Some(RetentionPolicy { save_images: true, ..RetentionPolicy::RECOMMENDED })).unwrap();
+        let jpg_id = log.record(RecordArgs { kind: "camera", origin: "phone", image: Some(("image/jpeg", b"jpeg bytes")), ..Default::default() });
+        log.set_file(jpg_id, photo.clone());
+        let heic_id = log.record(RecordArgs { kind: "camera", origin: "phone", image: Some(("image/heic", b"heic bytes")), ..Default::default() });
+        log.set_file(heic_id, heic.clone());
+        drop(log);
+
+        let reopened = open();
+        assert!(reopened.saved_image(jpg_id).is_none());
+        assert_eq!(reopened.get_file(jpg_id), Some(photo));
+        let rows = reopened.list(10, 0, Some("camera"), None, None, None);
+        let jpg_row = rows.iter().find(|r| r["id"] == jpg_id).unwrap();
+        let heic_row = rows.iter().find(|r| r["id"] == heic_id).unwrap();
+        assert_eq!(jpg_row["has_image"], true);
+        assert_eq!(jpg_row["image_state"], "available");
+        assert_eq!(heic_row["has_image"], false);
+        assert_eq!(heic_row["image_state"], "unsupported");
+    }
+
+    #[test]
+    fn late_set_file_after_clear_does_not_recreate_entry() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("activity.sqlite3");
+        let screenshot = dir.path().join("late.png");
+        std::fs::write(&screenshot, b"png").unwrap();
+        let log = ActivityLog::new(10, true).with_archive(Box::new(ActivityStore::open_with_boot(path, true, Some("boot-a".into()))));
+        log.configure_retention(Some(RetentionPolicy::RECOMMENDED)).unwrap();
+        let id = log.record(RecordArgs { kind: "image", origin: "phone", ..Default::default() });
+        log.clear().unwrap();
+        log.set_file(id, screenshot);
+        assert_eq!(log.len(), 0);
+        assert!(log.get_file(id).is_none());
+    }
 }
