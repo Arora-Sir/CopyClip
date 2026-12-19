@@ -69,7 +69,7 @@ impl ControlServer {
             ui_dir: find_ui_dir(),
             device_action: Regex::new(r"^/api/devices/([\w\-]{1,32})/(pause|resume|reconnect|availability)$").unwrap(),
             device_item: Regex::new(r"^/api/devices/([\w\-]{1,32})$").unwrap(),
-            activity_item: Regex::new(r"^/api/activity/(\d{1,12})/(image|copy)$").unwrap(),
+            activity_item: Regex::new(r"^/api/activity/(\d{1,12})/(image|text|copy)$").unwrap(),
         });
         let srv = server.clone();
         std::thread::Builder::new().name("copyclip-api".into()).spawn(move || {
@@ -221,12 +221,9 @@ fn handle(ctx: &Ctx, mut req: Request) {
             let len = data.len();
             let head = method == Method::Head;
             let mut resp = Response::from_data(if head { Vec::new() } else { data });
-            for h in [
-                hdr("Content-Type", mime),
-                hdr("Cache-Control", "private, max-age=300"),
-                hdr("X-Content-Type-Options", "nosniff"),
-                hdr("Content-Security-Policy", CSP),
-            ] {
+            for h in
+                [hdr("Content-Type", mime), hdr("Cache-Control", "no-store"), hdr("X-Content-Type-Options", "nosniff"), hdr("Content-Security-Policy", CSP)]
+            {
                 resp.add_header(h);
             }
             if head {
@@ -273,21 +270,24 @@ fn route(ctx: &Ctx, method: &Method, path: &str, q: &Map<String, Value>, body: &
     match method {
         Method::Get | Method::Head => {
             if let Some(c) = ctx.activity_item.captures(path) {
-                if &c[2] == "image" {
-                    let id: u64 = c[1].parse().unwrap_or(0);
-                    return Some(s.activity_image(id).map(|(d, m)| Out::Raw(d, m)));
-                }
-                return None;
+                let id = c[1].parse().unwrap_or(0);
+                return match &c[2] {
+                    "image" => Some(s.activity_image(id).map(|(d, m)| Out::Raw(d, m))),
+                    "text" => ok(s.activity_text(id).map(|text| json!({ "text": text }))),
+                    _ => None,
+                };
             }
             match path {
                 "/api/status" => ok(Ok(s.status())),
                 "/api/activity" => ok(s.activity(
                     int_param(q, "limit", 100, 1, 500) as usize,
                     int_param(q, "after", 0, 0, 1_000_000_000_000) as u64,
+                    qs("before").and_then(|v| v.parse::<u64>().ok()).filter(|&v| v <= 1_000_000_000_000),
                     qs("kind"),
                     qs("status"),
                     qs("q"),
                 )),
+                "/api/activity/retention" => ok(s.activity_retention()),
                 "/api/logs" => ok(s.logs(qs("level").unwrap_or("ALL"), qs("device"), qs("q"), int_param(q, "limit", 400, 1, 2000) as usize)),
                 "/api/config" => ok(s.get_config()),
                 "/api/hotkeys" => ok(s.hotkeys_get()),
@@ -347,6 +347,7 @@ fn route(ctx: &Ctx, method: &Method, path: &str, q: &Map<String, Value>, body: &
                 "/api/send-clipboard" => ok(s.send_clipboard()),
                 "/api/logs/clear" => ok(s.clear_logs()),
                 "/api/activity/clear" => ok(s.clear_activity()),
+                "/api/activity/retention" => ok(s.set_activity_retention(body)),
                 "/api/restart" => ok(s.restart()),
                 "/api/quit" => ok(s.quit()),
                 "/api/pick-folder" => ok(s.pick_folder(&bs("initial"))),

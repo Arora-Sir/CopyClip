@@ -5,6 +5,9 @@
 pub mod image;
 
 #[cfg(windows)]
+pub mod user_data;
+
+#[cfg(windows)]
 pub mod clipboard;
 #[cfg(windows)]
 pub mod hotkey;

@@ -235,9 +235,28 @@ impl Service {
 
     // ------------------------------------------------------------ activity
 
-    pub fn activity(&self, limit: usize, after: u64, kind: Option<&str>, status: Option<&str>, query: Option<&str>) -> Reply {
+    pub fn activity(&self, limit: usize, after: u64, before: Option<u64>, kind: Option<&str>, status: Option<&str>, query: Option<&str>) -> Reply {
         let (kind, sensitive) = if kind == Some("sensitive") { (None, Some(true)) } else { (kind, None) };
-        Ok(json!({"events": self.hub.activity.list(limit, after, kind, status, query, sensitive), "total": self.hub.activity.len()}))
+        let mut events = self.hub.activity.list_before(limit + 1, after, before, kind, status, query, sensitive);
+        let more = events.len() > limit;
+        events.truncate(limit);
+        let next_before = more.then(|| events.last().and_then(|e| e["id"].as_u64())).flatten();
+        Ok(json!({"events": events, "total": self.hub.activity.len(), "next_before": next_before}))
+    }
+
+    pub fn activity_retention(&self) -> Reply {
+        Ok(self.hub.activity.retention())
+    }
+
+    pub fn set_activity_retention(&self, body: &Map<String, Value>) -> Reply {
+        use copyclip_core::activity::RetentionPolicy;
+        let value = body.get("policy").ok_or_else(|| ServiceError::bad("send an Activity retention policy or null"))?;
+        let policy: Option<RetentionPolicy> = serde_json::from_value(value.clone()).map_err(|_| ServiceError::bad("invalid Activity retention policy"))?;
+        if policy.is_some_and(|p| !p.is_valid()) {
+            return Err(ServiceError::new("Choose up to 365 days and between 64 MB and 10 GB", 422));
+        }
+        self.hub.activity.configure_retention(policy).map_err(|e| ServiceError::new(e, 503))?;
+        self.activity_retention()
     }
 
     fn activity_file(&self, id: u64) -> Result<(PathBuf, &'static str), ServiceError> {
@@ -255,25 +274,35 @@ impl Service {
     }
 
     pub fn activity_image(&self, id: u64) -> Result<(Vec<u8>, &'static str), ServiceError> {
+        if let Some(image) = self.hub.activity.saved_image(id) {
+            return Ok(image);
+        }
         let (path, mime) = self.activity_file(id)?;
         std::fs::read(&path).map(|d| (d, mime)).map_err(|_| ServiceError::new("that picture is no longer available", 404))
     }
 
+    pub fn activity_text(&self, id: u64) -> Result<String, ServiceError> {
+        self.hub.activity.get_text(id).filter(|t| !t.is_empty()).ok_or_else(|| ServiceError::new("that clip is no longer available", 404))
+    }
+
     pub fn copy_activity(&self, id: u64) -> Reply {
         let laptop = self.hub.node("laptop").ok_or_else(|| ServiceError::new("clipboard access is not available in this mode", 501))?;
-        if self.hub.activity.get_file(id).is_some() {
-            let (path, mime) = self.activity_file(id)?;
-            laptop.copy_file(&path, mime).map_err(|e| ServiceError::new(e, 501))?;
+        if let Some((data, mime)) = self.hub.activity.saved_image(id) {
+            laptop.copy_image(data, mime).map_err(|e| ServiceError::new(e, 501))?;
             return Ok(json!({"copied": true}));
         }
-        let text =
-            self.hub.activity.get_text(id).filter(|t| !t.is_empty()).ok_or_else(|| ServiceError::new("that clip is no longer available to copy", 404))?;
+        if self.hub.activity.get_file(id).is_some() {
+            let (data, mime) = self.activity_image(id)?;
+            laptop.copy_image(data, mime).map_err(|e| ServiceError::new(e, 501))?;
+            return Ok(json!({"copied": true}));
+        }
+        let text = self.activity_text(id)?;
         laptop.copy_text(&text).map_err(|e| ServiceError::new(e, 501))?;
         Ok(json!({"copied": true, "chars": text.chars().count()}))
     }
 
     pub fn clear_activity(&self) -> Reply {
-        self.hub.activity.clear();
+        self.hub.activity.clear().map_err(|e| ServiceError::new(e, 503))?;
         Ok(json!({"ok": true}))
     }
 
@@ -393,6 +422,9 @@ impl Service {
         if live.is_empty() && restart.is_empty() {
             return Ok(json!({"saved": false, "applied": [], "restart_required": []}));
         }
+        if live.iter().any(|k| k == "activity_previews") && new["activity_previews"].as_bool() == Some(true) {
+            self.hub.activity.set_previews(false).map_err(|e| ServiceError::new(e, 503))?;
+        }
         config::save_config(&self.config_path, &new).map_err(cfg_err)?;
         let mut applied = if live.is_empty() { Vec::new() } else { self.hub.reload_config(&new, &live) };
         for key in &live {
@@ -401,7 +433,7 @@ impl Service {
             }
             match key.as_str() {
                 "activity_previews" => {
-                    self.hub.activity.set_previews(new[key].as_bool().unwrap_or(true));
+                    self.hub.activity.set_previews(new[key].as_bool().unwrap_or(true)).map_err(|e| ServiceError::new(e, 503))?;
                     applied.push(key.clone());
                 }
                 "tray_left_click" => applied.push(key.clone()),

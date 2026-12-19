@@ -368,8 +368,7 @@ impl ClipboardNode for WindowsNode {
         self.route_local_copy(ClipPayload::from_text(text, &self.name));
         Ok(())
     }
-    fn copy_file(&self, path: &Path, mime: &str) -> Result<(), String> {
-        let data = std::fs::read(path).map_err(|e| e.to_string())?;
+    fn copy_image(&self, data: Vec<u8>, mime: &str) -> Result<(), String> {
         let exclude = self.saver.storage.lock().unwrap().exclude_from_history;
         {
             let _w = self.write_lock.lock().unwrap();
@@ -441,8 +440,7 @@ impl ClipboardNode for MemoryNode {
         self.inject(ClipPayload::from_text(text, "laptop"));
         Ok(())
     }
-    fn copy_file(&self, path: &Path, mime: &str) -> Result<(), String> {
-        let data = std::fs::read(path).map_err(|e| e.to_string())?;
+    fn copy_image(&self, data: Vec<u8>, mime: &str) -> Result<(), String> {
         self.inject(ClipPayload::new(mime, data, "laptop"));
         Ok(())
     }

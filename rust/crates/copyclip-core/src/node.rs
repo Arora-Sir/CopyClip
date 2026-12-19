@@ -85,7 +85,7 @@ pub trait ClipboardNode: Send + Sync {
     fn copy_text(&self, _text: &str) -> Result<(), String> {
         Err("clipboard access is not available in this mode".into())
     }
-    fn copy_file(&self, _path: &std::path::Path, _mime: &str) -> Result<(), String> {
+    fn copy_image(&self, _data: Vec<u8>, _mime: &str) -> Result<(), String> {
         Err("clipboard access is not available in this mode".into())
     }
 }

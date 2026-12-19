@@ -149,7 +149,7 @@
   // -------------------------------------------------------------------- state
   const S = {
     status: null, statusKey: "", config: null, events: [], eventsKey: "", actTotal: 0,
-    selectedDevice: null, selectedEvent: null, actFilter: "all", actQuery: "",
+    selectedDevice: null, selectedEvent: null, actFilter: "all", actQuery: "", actBefore: null, actNextBefore: null,
     logLevel: "ALL", logDevice: "", logQuery: "", logFollow: true, logs: null, logsKey: "",
     restart: new Set(), screen: null, route: "overview", online: true, checks: {},
   };
@@ -556,7 +556,22 @@
     const page = h("div", { class: "page fill" });
     const feed = h("section", { class: "card list", "aria-label": "Clip history" });
     const detail = h("aside", { class: "card", style: "width:320px;flex:none;padding:20px;display:flex;flex-direction:column;gap:14px", "aria-label": "Clip details" });
+    const historyPage = (before) => {
+      S.actBefore = before;
+      S.selectedEvent = null;
+      feed.scrollTop = 0;
+      pollActivity(true);
+    };
+    const newest = h("button", { class: "btn", text: "Newest clips", onclick: () => historyPage(null) });
+    const older = h("button", { class: "btn", text: "Earlier clips", onclick: () => historyPage(S.actNextBefore) });
+    const pagination = h("div", { class: "row", "aria-label": "Activity pages" }, newest, older);
+    let detailKey;
+    let previewKey;
+    let preview;
     const render = () => {
+      newest.hidden = S.actBefore === null;
+      older.hidden = S.actNextBefore === null;
+      pagination.hidden = newest.hidden && older.hidden;
       const evs = S.events;
       const keepScroll = feed.scrollTop;
       fill(feed, );
@@ -569,16 +584,42 @@
       });
       feed.scrollTop = keepScroll;
       const sel = evs.find((e) => e.id === S.selectedEvent) || evs[0];
+      const nextDetailKey = JSON.stringify(sel ?? null);
+      if (nextDetailKey === detailKey) return;
+      detailKey = nextDetailKey;
+      const nextPreviewKey = sel && !sel.has_image ? JSON.stringify([sel.id, sel.preview, sel.has_text, sel.sensitive]) : null;
+      const keepPreview = nextPreviewKey === previewKey && preview;
+      const previewScroll = keepPreview ? preview.scrollTop : 0;
+      const previewFocused = keepPreview && document.activeElement === preview;
+      if (!keepPreview) {
+        previewKey = nextPreviewKey;
+        preview = nextPreviewKey && h("div", { class: "card clip-preview",
+          role: "region", "aria-label": "Clip text preview", tabindex: sel.preview !== null ? "0" : null,
+          text: sel.preview ?? (sel.sensitive ? "Hidden. Sensitive clips never show a preview." : sel.kind === "image" ? "Image copy unavailable." : "No preview for this type.") });
+        if (preview && sel.has_text) {
+          const box = preview;
+          api("GET", `/api/activity/${sel.id}/text`).then(({ text }) => {
+            box.textContent = text;
+          }).catch(() => {
+            box.textContent = "Full clip text is unavailable.";
+          });
+        }
+      }
       fill(detail, );
       if (!sel) { add(detail, h("div", { class: "empty", text: "Select a clip to see its details." })); return; }
+      const copyPicture = sel.has_image && h("button", { class: "btn pri", onclick: () => copyImage(sel) }, icon("copy"), "Copy full image");
+      const picture = sel.has_image && h("img", {
+        src: `/api/activity/${sel.id}/image`, alt: "Picture from this clip", decoding: "async",
+        onerror: (event) => {
+          copyPicture.disabled = true;
+          event.currentTarget.replaceWith(h("div", { class: "card clip-preview", text: "Image copy unavailable." }));
+        },
+      });
       add(detail, 
         h("div", { class: "row", style: "justify-content:space-between" }, h("h2", { text: sel.sensitive ? "Sensitive clip" : `${sel.kind[0].toUpperCase()}${sel.kind.slice(1)} clip` }), pill({ delivered: "ok" }[sel.status] || "wn", sel.status)),
         sel.has_image
-          ? h("div", { class: "imgbox" }, h("img", { src: `/api/activity/${sel.id}/image`, alt: "Picture from this clip", decoding: "async" }),
-              h("button", { class: "btn pri", onclick: () => copyImage(sel) }, icon("copy"), "Copy full image"))
-          : h("div", { class: "imgbox" },
-              h("div", { class: "card", style: "padding:14px;min-height:64px;font-size:13px;color:var(--t2);overflow-wrap:anywhere;background:var(--layer2)",
-                text: sel.preview !== null ? sel.preview : sel.sensitive ? "Hidden. Sensitive clips never show a preview." : "No preview for this type." }),
+          ? h("div", { class: "imgbox" }, picture, copyPicture)
+          : h("div", { class: "imgbox" }, preview,
               sel.has_text ? h("button", { class: "btn pri", onclick: () => copyClip(sel) }, icon("copy"), "Copy text") : null),
         h("div", { class: "kv", style: "grid-template-columns:116px 1fr" },
           h("div", { text: "From" }), h("div", { text: sel.origin === "laptop" ? "This PC" : sel.origin }),
@@ -586,19 +627,26 @@
           h("div", { text: "Time" }), h("div", { text: `${clock(sel.ts)}${sel.latency_ms !== null ? `, ${sel.latency_ms} ms` : ""}` }),
           sel.fingerprint && h("div", { text: "Fingerprint" }), sel.fingerprint && h("div", { class: "mono", text: sel.fingerprint }),
           sel.reason && h("div", { text: "Note" }), sel.reason && h("div", { text: sel.reason })));
+      if (keepPreview) {
+        if (previewFocused) preview.focus({ preventScroll: true });
+        preview.scrollTop = previewScroll;
+      }
     };
     S.screen.update = render;
     const search = h("input", { placeholder: "Search activity", "aria-label": "Search activity", value: S.actQuery });
-    search.addEventListener("input", () => { S.actQuery = search.value; S.eventsKey = ""; pollActivity(true); });
+    search.addEventListener("input", () => { S.actQuery = search.value; historyPage(null); });
     const seg = h("div", { class: "seg", role: "group", "aria-label": "Filter by type" });
     const buildSeg = () => fill(seg, ACT_FILTERS.map(([k, l]) => h("button", { "aria-pressed": String(S.actFilter === k), text: l,
-      onclick: () => { S.actFilter = k; buildSeg(); S.eventsKey = ""; pollActivity(true); } })));
+      onclick: () => { S.actFilter = k; buildSeg(); historyPage(null); } })));
     buildSeg();
     add(page, restartBanner(),
       pageHeader("Activity", "Every clip that moved, where it went, and why anything was skipped. Previews stay on this PC.",
-        h("button", { class: "btn", onclick: guard(async () => { await api("POST", "/api/activity/clear", {}); S.eventsKey = ""; await pollActivity(true); }, "History cleared") }, icon("trash"), "Clear history")),
+        h("button", { class: "btn", onclick: async () => {
+          if (!await confirmBox({ title: "Clear Activity history?", body: "This removes both saved clips and clips from this session.", confirm: "Clear history", danger: true })) return;
+          guard(async () => { await api("POST", "/api/activity/clear", {}); historyPage(null); }, "History cleared")();
+        } }, icon("trash"), "Clear history")),
       h("div", { class: "row", style: "justify-content:space-between" }, seg, h("label", { class: "srch" }, icon("search", "sm"), search)),
-      h("div", { class: "split" }, h("div", { class: "listcol" }, feed), detail));
+      h("div", { class: "split" }, h("div", { class: "listcol" }, feed), detail), pagination);
     render();
     return page;
   }
@@ -931,6 +979,146 @@
         h("button", { class: "btn", text: "Restore...", onclick: restoreBackup }))));
   }
 
+  function historySettings() {
+    const status = h("span", { class: "t3", role: "status", text: "Loading Activity settings…" });
+    const enabled = h("input", { type: "checkbox", disabled: true });
+    const sliders = h("div", { class: "history-limits", hidden: true });
+    const restart = h("input", { type: "checkbox" });
+    const images = h("input", { type: "checkbox" });
+    const options = h("div", { class: "history-options", hidden: true },
+      h("label", { class: "row" }, restart, "Clear on full Windows restart"),
+      h("span", { class: "t3", text: "App restarts and updates keep clips within the limits above." }),
+      h("label", { class: "row" }, images, "Keep image copies in Activity"),
+      h("span", { class: "t3", text: "Eligible images up to 16 MB count toward the storage limit. Saved screenshots and camera backups have their own settings." }));
+    const defaults = h("button", { class: "btn", text: "Use recommended", hidden: true });
+    const apply = h("button", { class: "btn pri", text: "Apply history settings", disabled: true });
+    let saved;
+    let current;
+    let draft;
+    let busy = false;
+    const invalid = new Set();
+    const formatDays = (x) => x === 0 ? "No time limit" : `${x} ${x === 1 ? "day" : "days"}`;
+    const formatMB = (x) => x >= 1000 ? `${x / 1000} GB` : `${x} MB`;
+    const slider = (title, name, stops, format, min, max, unit) => {
+      const values = [...new Set([...stops, draft[name], current.recommended[name]])].sort((a, b) => (a || Infinity) - (b || Infinity));
+      const input = h("input", {
+        type: "range", min: 0, max: values.length - 1, value: values.indexOf(draft[name]), "aria-label": title,
+        "aria-valuetext": format(draft[name]), disabled: busy,
+      });
+      const value = h("output", { class: "mono", text: format(draft[name]) });
+      const exact = h("input", {
+        class: "in history-exact", type: "number", min, max, step: 1, value: draft[name], disabled: busy,
+        "aria-label": `Exact ${title.toLowerCase()} in ${unit}`,
+      });
+      input.addEventListener("input", () => {
+        draft[name] = values[Number(input.value)];
+        exact.value = draft[name];
+        exact.removeAttribute("aria-invalid");
+        invalid.delete(name);
+        value.textContent = format(draft[name]);
+        input.setAttribute("aria-valuetext", value.textContent);
+        updateApply();
+      });
+      exact.addEventListener("input", () => {
+        const n = exact.valueAsNumber;
+        if (!Number.isInteger(n) || n < min || n > max) {
+          invalid.add(name);
+          exact.setAttribute("aria-invalid", "true");
+        } else {
+          invalid.delete(name);
+          exact.removeAttribute("aria-invalid");
+          draft[name] = n;
+          value.textContent = format(n);
+          const nearest = n === 0 ? values.indexOf(0) : values.reduce((best, stop, i) =>
+            stop !== 0 && Math.abs(stop - n) < Math.abs(values[best] - n) ? i : best, 0);
+          input.value = nearest;
+          input.setAttribute("aria-valuetext", format(values[nearest]));
+        }
+        updateApply();
+      });
+      return h("div", { class: "history-limit" }, h("div", { class: "row" }, h("b", { text: title }), value), input,
+        h("div", { class: "row" }, h("label", { class: "row" }, exact, unit),
+          h("span", { class: "t3", text: `Recommended ${format(current.recommended[name])}` })),
+        name === "days" ? h("span", { class: "t3", text: "Enter 0 for no time limit." }) : null);
+    };
+    const value = () => enabled.checked ? draft : null;
+    const updateApply = () => { apply.disabled = busy || (enabled.checked && invalid.size > 0) || JSON.stringify(saved) === JSON.stringify(value()); };
+    const render = () => {
+      enabled.disabled = busy;
+      sliders.hidden = !enabled.checked;
+      defaults.hidden = sliders.hidden;
+      defaults.disabled = busy;
+      options.hidden = sliders.hidden;
+      restart.disabled = images.disabled = busy;
+      restart.checked = draft.until_restart;
+      images.checked = draft.save_images;
+      fill(sliders,
+        slider("Keep clips for", "days", [1, 3, 7, 14, 30, 60, 90, 180, 365, 0], formatDays, 0, 365, "days"),
+        slider("Storage limit", "storage_mb", [64, 128, 256, 512, 1000, 2000, 5000, 10000], formatMB, 64, 10000, "MB"),
+        h("p", { class: "t3", text: "Either limit can remove a saved clip. At the storage limit, the oldest clips go first." }));
+      updateApply();
+    };
+    const load = (data) => {
+      current = data;
+      const normalize = (p) => ({ days: p.days, storage_mb: p.storage_mb, until_restart: !!p.until_restart, save_images: !!p.save_images });
+      saved = data.policy ? normalize(data.policy) : null;
+      draft = saved ? { ...saved } : normalize(current.recommended);
+      invalid.clear();
+      enabled.checked = saved !== null;
+      status.textContent = data.problem ?? (saved ? `${formatMB(+(data.used_bytes / 1000000).toFixed(2))} used` : "Current session only");
+      render();
+    };
+    enabled.addEventListener("change", () => { invalid.clear(); render(); });
+    restart.addEventListener("change", () => { draft.until_restart = restart.checked; updateApply(); });
+    images.addEventListener("change", () => { draft.save_images = images.checked; updateApply(); });
+    defaults.addEventListener("click", () => {
+      draft.days = current.recommended.days;
+      draft.storage_mb = current.recommended.storage_mb;
+      invalid.clear();
+      render();
+    });
+    apply.addEventListener("click", async () => {
+      const policy = value() && { ...draft };
+      const reduced = saved && (!policy || (policy.days || Infinity) < (saved.days || Infinity) || policy.storage_mb < saved.storage_mb ||
+        (policy.until_restart && !saved.until_restart) || (saved.save_images && !policy.save_images));
+      if (reduced && !await confirmBox({
+        title: policy ? "Apply shorter history limits?" : "Stop saving Activity?",
+        body: policy
+          ? [policy.until_restart && !saved.until_restart ? "Clips from earlier or unverified Windows boot sessions will be removed." : "Saved clips outside the new limits will be removed.",
+              saved.save_images && !policy.save_images ? "CopyClip will remove saved Activity image copies." : null].filter(Boolean)
+          : "Saved history will be removed. New clips will stay in the current session.",
+        confirm: "Apply", danger: true,
+      })) return;
+      if (!saved && policy && !await confirmBox({
+        title: "Save Activity on this PC?",
+        body: policy.save_images
+          ? "CopyClip will save encrypted Activity details, eligible text, and eligible image copies on this PC. Sensitive clips stay in the current session."
+          : "CopyClip will save encrypted Activity details and eligible text from new clips on this PC. Sensitive clips stay in the current session.",
+        confirm: "Enable saving",
+      })) return;
+      if (saved && policy?.save_images && !saved.save_images && !await confirmBox({
+        title: "Save image copies in Activity?",
+        body: "CopyClip will save an encrypted copy of eligible new images on this PC. These copies follow your Activity limits.",
+        confirm: "Save image copies",
+      })) return;
+      busy = true;
+      render();
+      try {
+        load(await api("POST", "/api/activity/retention", { policy }));
+        S.eventsKey = "";
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        busy = false;
+        render();
+      }
+    });
+    api("GET", "/api/activity/retention").then(load).catch((err) => { status.textContent = err.message; });
+    return h("div", { class: "setgroup" }, h("h2", { text: "Activity history" }), h("section", { class: "card" },
+      h("div", { class: "sr" }, h("label", { class: "row" }, enabled, h("b", { text: "Save Activity on this PC" })), status),
+      sliders, options, h("div", { class: "sr" }, defaults, apply)));
+  }
+
   function settingsScreen() {
     const cfg = S.config.config;
     const restartKeys = new Set(S.config.restart_keys);
@@ -1063,7 +1251,8 @@
         row("_theme", "App theme", "Follows your Windows setting by default.", themeSel),
         swRow("autostart", "Start CopyClip when I sign in", "Adds a per-user startup entry. No administrator rights needed."),
         selRow("tray_left_click", "Clicking the tray icon opens", "Right-click always shows the full menu.", [["window", "The CopyClip window"], ["flyout", "A quick flyout"]]),
-        swRow("activity_previews", "Show clip previews in Activity", "Previews stay in memory on this PC. Sensitive clips never get one. Pictures are shown from the file saved on this PC.")),
+        swRow("activity_previews", "Show text previews in Activity", "Turn this off to remove saved and current text previews and full text from Activity.")),
+      historySettings(),
       shortcutsGroup(),
       group("Sync",
         swRow("allow_images", "Sync images and screenshots", "Turn off to send text only."),
@@ -1227,6 +1416,8 @@
   }
   async function pollActivity(force = false) {
     if (!["overview", "activity", "flyout"].includes(S.route)) return;
+    const selection = () => JSON.stringify([S.route, S.actFilter, S.actQuery, S.actBefore]);
+    const requested = selection();
     try {
       const q = new URLSearchParams({ limit: S.route === "activity" ? "200" : S.route === "flyout" ? "20" : "6" });
       if (S.route === "activity") {
@@ -1234,9 +1425,12 @@
         else if (["text", "image", "camera"].includes(S.actFilter)) q.set("kind", S.actFilter);
         else if (S.actFilter === "skipped") q.set("status", "skipped");
         if (S.actQuery) q.set("q", S.actQuery);
+        if (S.actBefore !== null) q.set("before", String(S.actBefore));
       }
       const r = await api("GET", "/api/activity?" + q);
-      const key = JSON.stringify(r.events.map((e) => [e.id, e.status, e.has_image]));
+      if (requested !== selection()) return;
+      S.actNextBefore = r.next_before ?? null;
+      const key = JSON.stringify([S.actNextBefore, r.events.map((e) => [e.id, e.status, e.has_image, e.has_text, e.preview !== null])]);
       if (force || key !== S.eventsKey) {
         S.eventsKey = key; S.events = r.events; S.actTotal = r.total;
         if (S.route === "activity" && S.screen.update) S.screen.update();

@@ -120,7 +120,8 @@ pub fn build_hub(settings: &Settings, no_clipboard: bool) -> Arc<Hub> {
         outbox: Outbox::open(state.join("outbox.json")),
         dedup: RecentClips::new(settings.number("dedup_ttl_s")),
         baseline: Some(BaselineStore::open(state.join("baseline.json"))),
-        activity: ActivityLog::new(500, settings.flag("activity_previews")),
+        activity: ActivityLog::new(500, settings.flag("activity_previews"))
+            .with_archive(Box::new(crate::activity_store::ActivityStore::open(state.join("activity/history.sqlite3"), settings.flag("activity_previews")))),
         options: HubOptions {
             adopt_on_connect: settings.flag("adopt_on_connect"),
             filter_previews: settings.flag("filter_screenshot_previews"),

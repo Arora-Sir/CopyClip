@@ -330,6 +330,7 @@ impl Hub {
     }
 
     pub fn tick(&self) {
+        self.activity.maintain();
         for d in &self.domains {
             d.tick();
             d.apply_modes();
@@ -696,6 +697,7 @@ impl Hub {
             fingerprint: payload.short(),
             sensitive: payload.sensitive,
             text: payload.text(),
+            image: (kind == "image" && status != Some("skipped")).then_some((payload.mime.as_str(), payload.data.as_ref())),
         });
         if kind == "image" && !payload.sensitive {
             if let Some(path) = self.node("laptop").and_then(|l| l.saved_path(payload.sha256())) {

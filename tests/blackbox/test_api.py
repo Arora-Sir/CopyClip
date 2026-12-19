@@ -119,6 +119,21 @@ class ApiTests(unittest.TestCase):
         self.assertIn("events", act)
         self.assertIn("total", act)
 
+    def test_activity_retention_options_are_independent_and_opt_in(self):
+        path = "/api/activity/retention"
+        initial = self.t.api("GET", path)
+        self.assertIsNone(initial["policy"])
+        self.assertEqual(initial["recommended"], {"days": 7, "storage_mb": 256})
+        for policy in ({"days": -1, "storage_mb": 256}, {"days": 7, "storage_mb": 10001}):
+            self.assertIn(self.t.request("POST", path, {"policy": policy})[0], (400, 422))
+        try:
+            custom = {"days": 0, "storage_mb": 1500}
+            status = self.t.api("POST", path, {"policy": custom})
+            self.assertEqual(status["policy"], custom)
+            self.assertEqual(self.t.api("GET", path)["policy"], custom)
+        finally:
+            self.t.api("POST", path, {"policy": None})
+
     def test_navigation_and_window_routes_in_headless(self):
         status, body, _ = self.t.request("POST", "/api/ui/open", {"route": "settings"})
         self.assertEqual(status, 501)

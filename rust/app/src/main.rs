@@ -5,6 +5,7 @@
 
 #![windows_subsystem = "windows"]
 
+mod activity_store;
 mod android;
 mod api;
 mod daemon;

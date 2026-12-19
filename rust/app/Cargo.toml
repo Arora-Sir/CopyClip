@@ -21,6 +21,7 @@ regex.workspace = true
 tiny_http.workspace = true
 thiserror.workspace = true
 tauri = { version = "2.11", features = ["tray-icon", "image-ico"] }
+rusqlite = { version = "0.37.0", features = ["bundled"] }
 
 [dev-dependencies]
 tempfile = "3"

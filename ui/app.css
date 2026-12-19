@@ -379,6 +379,20 @@ body.flyout .dv:hover { transform: none; }
 .th:hover span, .th:focus-visible span { opacity: 1; }
 .th:hover { border-color: var(--acc); }
 .imgbox { display: flex; flex-direction: column; gap: 10px; }
+.clip-preview {
+  padding: 14px; min-height: 64px; max-height: 156px; overflow-y: auto;
+  font-size: 13px; color: var(--t2); background: var(--layer2);
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.history-limits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; padding: 12px 16px; }
+.history-limit { display: grid; gap: 6px; }
+.history-limit .row { justify-content: space-between; }
+.history-limit input[type="range"] { width: 100%; accent-color: var(--acc); }
+.history-exact { width: 76px; }
+.history-options { display: grid; gap: 6px; padding: 0 16px 12px; }
+.history-options label:not(:first-child) { margin-top: 6px; }
+.history-limits > p { grid-column: 1 / -1; margin: 0; }
+@media (max-width: 760px) { .history-limits { grid-template-columns: 1fr; } }
 .imgbox img { width: 100%; max-height: 220px; object-fit: contain; border-radius: 8px; background: var(--layer2); border: 1px solid var(--stroke); }
 .stripwrap:empty { display: none; }
 

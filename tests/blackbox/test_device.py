@@ -40,6 +40,18 @@ class DeviceTests(unittest.TestCase):
         self.assertEqual(ev["kind"], "text")
         self.assertEqual(ev["fingerprint"], hashlib.sha256(text.encode()).hexdigest()[:12])
 
+    def test_activity_text_returns_the_full_clip(self):
+        text = f"Long clip {time.time()}\n" + "  Indented line with café text.\n" * 24 + "<end of clip>"
+        self.t.dev1.send_clip(text)
+        ev = wait_until(lambda: next((e for e in self.t.activity() if e["preview"] == text[:140]), None))
+        path = f"/api/activity/{ev['id']}/text"
+        self.assertTrue(ev["has_text"])
+        self.assertEqual(self.t.request("GET", path, token=None)[0], 401)
+        status, body, headers = self.t.request("GET", path)
+        self.assertEqual(status, 200)
+        self.assertEqual(body, {"text": text})
+        self.assertEqual(headers["Cache-Control"], "no-store")
+
     def test_same_clip_twice_is_not_resent(self):
         text = f"dedup {time.time()}"
         self.t.dev2.drain()
@@ -57,6 +69,7 @@ class DeviceTests(unittest.TestCase):
         self.assertEqual(ev["status"], "skipped")
         self.assertIsNone(ev["preview"])
         self.assertEqual(ev["fingerprint"], "")
+        self.assertEqual(self.t.request("GET", f"/api/activity/{ev['id']}/text")[0], 404)
 
     def test_chunked_image_from_device_is_reassembled_and_forwarded(self):
         data = bytes((i * 7) % 256 for i in range(150_000))
@@ -90,6 +103,28 @@ class DeviceTests(unittest.TestCase):
         self.assertTrue(wait_until(lambda: self.t.api("GET", "/api/status")["nodes"]["dev1"]["locked"], timeout=5))
         self.t.dev1.send("LOCK 0")
         self.assertTrue(wait_until(lambda: not self.t.api("GET", "/api/status")["nodes"]["dev1"]["locked"], timeout=5))
+
+    def test_saved_activity_image_can_be_previewed_and_copied(self):
+        retention = "/api/activity/retention"
+        policy = {"days": 7, "storage_mb": 256}
+        image = (f"image retention test {time.time()}".encode() * 2800)[:80_000]
+        sha = hashlib.sha256(image).hexdigest()
+        self.t.api("POST", retention, {"policy": {**policy, "save_images": True}})
+        try:
+            parts = [image[:49_152], image[49_152:]]
+            self.t.dev1.send(f"CLIPB saved-image image/png 0 {sha} {len(image)} {len(parts)}")
+            for index, part in enumerate(parts):
+                self.t.dev1.send(f"CLIPC saved-image {index} {b64(part)}")
+            row = wait_until(lambda: next((e for e in self.t.activity() if e["fingerprint"] == sha[:12] and e["has_image"]), None))
+            path = f"/api/activity/{row['id']}"
+            status, body, headers = self.t.request("GET", path + "/image")
+            self.assertEqual((status, body), (200, image))
+            self.assertEqual(headers["Cache-Control"], "no-store")
+            self.assertTrue(self.t.api("POST", path + "/copy", {})["copied"])
+            self.t.api("POST", retention, {"policy": policy})
+            self.assertEqual(self.t.request("GET", path + "/image")[0], 404)
+        finally:
+            self.t.api("POST", retention, {"policy": None})
 
     def test_copy_again_from_activity_resends_from_this_pc(self):
         text = f"copy again {time.time()}"
