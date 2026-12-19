@@ -1080,7 +1080,18 @@
     const dirty = () => current !== undefined && JSON.stringify(saved) !== JSON.stringify(value());
     const valid = () => !(isEnabled && invalid.size > 0);
     const problem = () => !valid() ? "Enter a valid number for Activity history limits." : null;
+    const formatUsed = (bytes) => bytes > 0 && bytes < 10000 ? "< 0.01 MB used" : `${formatMB(+(bytes / 1000000).toFixed(2))} used`;
+    const updateStatus = () => {
+      if (!current) return;
+      if (current.problem) { status.className = "pl wn"; status.textContent = "Unavailable"; }
+      else if (!saved && isEnabled) { status.className = "pl wn"; status.textContent = "Will turn on"; }
+      else if (saved && !isEnabled) { status.className = "pl wn"; status.textContent = "Will turn off"; }
+      else if (saved && dirty()) { status.className = "pl wn"; status.textContent = `${formatUsed(current.used_bytes)} (unsaved)`; }
+      else if (saved) { status.className = "pl ok"; status.textContent = formatUsed(current.used_bytes); }
+      else { status.className = "pl mu"; status.textContent = "Current session only"; }
+    };
     const updateNote = () => {
+      updateStatus();
       if (errorMsg) draftNote.textContent = errorMsg;
       else if (!valid()) draftNote.textContent = problem();
       else if (dirty()) draftNote.textContent = "Unsaved changes will be saved with Save changes below.";
@@ -1114,9 +1125,7 @@
       isEnabled = saved !== null;
       invalid.clear();
       errorMsg = null;
-      if (data.problem) { status.className = "pl wn"; status.textContent = "Unavailable"; errorMsg = data.problem; }
-      else if (saved) { status.className = "pl ok"; status.textContent = `${formatMB(+(data.used_bytes / 1000000).toFixed(2))} used`; }
-      else { status.className = "pl mu"; status.textContent = "Current session only"; }
+      if (data.problem) errorMsg = data.problem;
       render();
     };
     defaults.addEventListener("click", () => {
