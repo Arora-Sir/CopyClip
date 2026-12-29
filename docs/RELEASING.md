@@ -43,7 +43,7 @@ The release needs no secrets today. When code signing or signed auto-updates are
    ```
 
    Compare the hash with the `.sha256` file, install it, run `CopyClip.exe --import` against the old folder if needed, and check one text and one image each way on a device.
-8. Publish: `gh release edit v4.0.0-alpha.1 --repo Arora-Sir/CopyClip --draft=false`. Keep alpha and beta builds as pre-releases, not Latest.
+8. Publish: `gh release edit v4.0.0-alpha.1 --repo Arora-Sir/CopyClip --draft=false`. Keep alpha and beta builds as pre-releases, not Latest. For a stable version add `--prerelease=false --latest`, because the workflow creates every draft as a pre-release.
 
 ## Not set up yet
 
