@@ -340,6 +340,8 @@ fn open_db(path: &Path) -> Result<Connection> {
         std::fs::create_dir_all(parent)?;
         // NOTE: Restrict the folder so the database and each journal SQLite creates inside it inherit the same access.
         copyclip_platform::shell::restrict_to_current_user(parent);
+        // NOTE: Restrict an existing database too, because its own explicit entries survive the folder change.
+        copyclip_platform::shell::restrict_to_current_user(path);
     }
     let mut db = Connection::open(path)?;
     db.busy_timeout(Duration::from_millis(200))?;
@@ -873,11 +875,20 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let folder = dir.path().join("activity");
         let path = folder.join("history.sqlite3");
-        // A database written by an earlier version still carries the parent's inherited entries.
+        // A database written by an earlier version still carries the parent's entries.
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(&path, b"").unwrap();
+        // Some machines, GitHub's runners among them, carry broad entries that are not flagged as inherited.
+        for (target, rights) in [(&folder, "(OI)(CI)(F)"), (&path, "(F)")] {
+            for sid in ["*S-1-5-32-544", "*S-1-5-32-545"] {
+                assert!(std::process::Command::new("icacls").arg(target).arg("/grant").arg(format!("{sid}:{rights}")).output().unwrap().status.success());
+            }
+        }
         drop(open_db(&path).unwrap());
-        for target in [&folder, &path] {
+        // A journal SQLite creates later gets its access from the folder alone.
+        let journal = folder.join("history.sqlite3-journal");
+        std::fs::write(&journal, b"").unwrap();
+        for target in [&folder, &path, &journal] {
             let acl = String::from_utf8_lossy(&std::process::Command::new("icacls").arg(target).output().unwrap().stdout).into_owned();
             assert!(acl.contains("SYSTEM"), "{acl}");
             for broad in [r"BUILTIN\Administrators", r"BUILTIN\Users", "Everyone"] {

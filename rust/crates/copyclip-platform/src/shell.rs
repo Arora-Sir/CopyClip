@@ -164,6 +164,8 @@ pub fn restrict_to_current_user(path: &std::path::Path) -> bool {
         .args(["/inheritance:r", "/grant:r"])
         .arg(format!("{user}:{rights}"))
         .arg(format!("*S-1-5-18:{rights}"))
+        // NOTE: Drop the broad groups by SID, because /inheritance:r keeps entries that are not flagged as inherited.
+        .args(["/remove:g", "*S-1-5-32-544", "*S-1-5-32-545", "*S-1-5-11", "*S-1-1-0"])
         .creation_flags(0x0800_0000)
         .output();
     match out {
