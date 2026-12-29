@@ -31,7 +31,7 @@ Status on 2026-12-09: the Rust app is the only Windows app on `main` and the lat
 
 - Code signing for the installer (SmartScreen). Costs money, the owner decides.
 - Soak length and rollback window length.
-- Minimum supported Rust version. `rust/Cargo.toml` sets 1.85.
+- Minimum supported Rust version. `rust/Cargo.toml` sets 1.89.
 
 ## Go or no-go
 
