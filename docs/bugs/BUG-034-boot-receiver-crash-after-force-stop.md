@@ -1,7 +1,7 @@
 # BUG-034: The Android app crashes when woken after a force stop while Shizuku is not running
 
 ## Status
-FIXED IN CODE on 2026-12-29 and checked on an emulator running Android 17. OPEN until the maintainer confirms it in everyday use.
+CLOSED on 2026-12-29. The maintainer asked for the bug to be closed once repeated tests on devices and emulators passed. Long everyday use has not been observed.
 
 ## Severity
 Low. It affects only the optional app in `android_app/`. It needs a force stop, then a wake while Shizuku is not running.
@@ -31,6 +31,9 @@ The BUG-030 checks on the phone and the tablet did not show this because Shizuku
 On the same emulator with Shizuku stopped, the fixed build was woken the same way. The system refused the start, the app logged `Android refused the foreground service start`, the process stayed alive and the crash buffer stayed empty. A real reboot of the emulator then started the service normally.
 
 With Shizuku stopped, the app was also force stopped and then opened from its launcher icon. The start was allowed because the app was in front (`code:PROC_STATE_TOP`). The service ran in the foreground and the crash buffer stayed empty.
+
+## Closing tests
+On an emulator running Android 16 with Shizuku off, 20 force stop and wake cycles had the start refused and logged 20 times. The app process stayed alive each time and no crash was recorded.
 
 ## Roll back
 Revert the commit that carries this fix.

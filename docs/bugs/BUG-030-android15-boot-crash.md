@@ -1,7 +1,7 @@
 # BUG-030: The Android app crashes after every boot on Android 15 and newer
 
 ## Status
-FIXED IN CODE on 2026-12-29 and checked on a phone, a tablet and an emulator running Android 17. OPEN until the maintainer confirms it in everyday use.
+CLOSED on 2026-12-29. The maintainer asked for the bug to be closed once repeated tests on devices and emulators passed. Long everyday use has not been observed.
 
 ## Severity
 Medium. It affects only the optional app in `android_app/`. No physical device had the app installed on Android 15 or newer when it was found.
@@ -36,6 +36,9 @@ A later real reboot of the emulator with Shizuku kept off started the service fr
 
 ## Not verified
 A real reboot of a physical device.
+
+## Closing tests
+On 29 December the phone and the tablet each passed 20 force stop and wake cycles, with the service in the foreground every time and no crash. An emulator running Android 16 also started the service from `BOOT_COMPLETED` after each of three real reboots, with no crash.
 
 ## Roll back
 Revert the commit that carries this fix.

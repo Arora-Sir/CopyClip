@@ -1,7 +1,7 @@
 # BUG-032: With a root Shizuku the app starts a root process and logs a refusal every 4 seconds
 
 ## Status
-FIXED IN CODE on 2026-12-29 and checked on the Pixel. OPEN until the maintainer confirms it in everyday use.
+CLOSED on 2026-12-29. The maintainer asked for the bug to be closed once repeated tests on devices and emulators passed. Long everyday use has not been observed.
 
 ## Severity
 Medium. No privileged work ran, but an app process stayed running as root against the project rule, and the log filled up.
@@ -20,6 +20,9 @@ The app reads `Shizuku.getUid()` first and binds only when it is 2000, the shell
 
 ## Verification
 After the update the Pixel ran one app process and no `:service` process, logged `not binding` once, and logged no refusal once the old root process had exited. Settings survived the update, shown by an unchanged file hash. Send Clip delivered to a test receiver on the PC over `adb reverse` with a test key, and the real settings were put back afterwards.
+
+## Closing tests
+The Pixel with a root Shizuku passed 20 force stop and relaunch cycles. The service ran in the foreground every time, no `:service` process appeared, no crash was recorded and the settings file did not change.
 
 ## Roll back
 Revert the commit that carries this fix.

@@ -1,7 +1,7 @@
 # BUG-031: The Android app crashes with ConcurrentModificationException while binding Shizuku
 
 ## Status
-FIXED IN CODE on 2026-12-29. OPEN until the maintainer confirms it in everyday use.
+CLOSED on 2026-12-29. The maintainer asked for the bug to be closed once repeated tests on devices and emulators passed. Long everyday use has not been observed.
 
 ## Severity
 Medium. It crashed the app on the Pixel.
@@ -32,6 +32,9 @@ On the Pixel the repeat came from BUG-033. The installed APK had no helper file,
 On the emulator `a17` with Shizuku running as shell, a temporary delay in both the old and the new code made the binds overlap. The old code made 5 bind calls with 5 connection objects and crashed with `ConcurrentModificationException` at `ShizukuServiceConnection.java:50`, the line in the Pixel trace. The new code made 5 bind calls with 1 connection object and did not crash. A second run gave the same split, with 10 connection objects and a crash for the old code and 1 object and no crash for the new code.
 
 The normal path was checked on the same emulator with the final build and a throwaway key. The handshake, `PING`, `SET` and `GET` over `adb forward` returned the same text. Shizuku was then killed and started again. The app stayed up, bound again and passed the same round trip.
+
+## Closing tests
+On an emulator running Android 16, 20 force stop and wake cycles with Shizuku permitted each started one new helper and reopened the port, with never more than one helper at a time. Shizuku was then killed and started again five times and the bridge came back each time in the same app process. No crash was recorded and the round trip passed after both stages.
 
 ## Roll back
 Revert the commit that carries this fix.

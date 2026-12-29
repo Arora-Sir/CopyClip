@@ -1,7 +1,7 @@
 # BUG-033: The app could be built with no ClipBridge helper, or with a stale one
 
 ## Status
-FIXED IN CODE on 2026-12-29. OPEN until the maintainer confirms it in everyday use.
+CLOSED on 2026-12-29. The maintainer asked for the bug to be closed once repeated tests on devices and emulators passed. Long everyday use has not been observed.
 
 ## Severity
 Medium. An app built this way can never start its bridge, and it gave no error.
@@ -20,6 +20,9 @@ The Gradle task `bundleClipBridge` copies `bin/clipbridge.dex` into the assets b
 
 ## Verification
 The helper inside the new APK has the same SHA-256 as `bin/clipbridge.dex`. A copy of `android_app/` with no `bin` folder beside it was built to the asset merge step. It stopped at `bundleClipBridge` with `bin/clipbridge.dex is missing. Run android/build_dex.ps1 first.` and `BUILD FAILED`.
+
+## Closing tests
+The closing emulator runs started the bridge from the helper bundled in the APK, on Android 16 and Android 17.
 
 ## Roll back
 Revert the commit that carries this fix.
