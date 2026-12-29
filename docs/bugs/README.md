@@ -37,6 +37,11 @@ in real use, not merely when a test passes.
 | [BUG-028](BUG-028-activity-copy-never-resent-to-devices.md) | The copy button in Overview and Activity put the clip on this PC only and never resent it to the devices, even with Copy again to refresh on | Low | **CLOSED 2026-12-08** |
 | [BUG-027](BUG-027-reconnect-catch-up-read-counted-as-a-re-copy.md) | The clip a device re-reports after a reconnect counted as a re-copy and could overwrite a newer laptop clip | Medium | **FIXED, confirmed in real use 2026-12-04 (0 re-copies in 11 reconnects and 52 unlocks)** |
 | [BUG-029](BUG-029-window-opens-empty-before-the-page-paints.md) | The window and flyout appeared empty and see-through for a second or more before the interface was drawn | Low | **FIXED IN CODE, checked on the installed hub, OPEN until everyday use** |
+| [BUG-030](BUG-030-android15-boot-crash.md) | The Android app crashed after every boot on Android 15 and newer | Medium | **FIXED IN CODE, checked on phone, tablet and emulator (2026-12-29), OPEN until everyday use** |
+| [BUG-031](BUG-031-shizuku-rebind-race-crash.md) | The Android app crashed with ConcurrentModificationException while binding Shizuku | Medium | **FIXED IN CODE, checked on an emulator (2026-12-29), OPEN until everyday use** |
+| [BUG-032](BUG-032-root-shizuku-user-service.md) | With a root Shizuku the app kept a root process and logged a refusal every 4 seconds | Medium | **FIXED IN CODE, checked on the Pixel (2026-12-29), OPEN until everyday use** |
+| [BUG-033](BUG-033-apk-built-without-helper.md) | The app could be built with no ClipBridge helper, or with a stale one | Medium | **FIXED IN CODE (2026-12-29), OPEN until everyday use** |
+| [BUG-034](BUG-034-boot-receiver-crash-after-force-stop.md) | The Android app crashed when woken after a force stop while Shizuku was not running | Low | **FIXED IN CODE, checked on an emulator (2026-12-29), OPEN until everyday use** |
 
 ## Companion files
 

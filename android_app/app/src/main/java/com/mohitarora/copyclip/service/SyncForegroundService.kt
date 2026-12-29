@@ -39,11 +39,9 @@ data class SyncState(
  * needs to *observe*, never call into it directly (all actual commands go through
  * ShizukuManager, which owns the AIDL binder).
  *
- * Android 12+'s background-foreground-service-start restriction (android-mastery's
- * documented `ForegroundServiceStartNotAllowedException`) does not apply to the boot path
- * specifically: responding to RECEIVE_BOOT_COMPLETED is one of the platform's own documented
- * exemptions. It would apply to a hypothetical "restart myself from a plain background
- * timer," which this service does not do.
+ * NOTE: BOOT_COMPLETED is exempt from the Android 12 background start restriction.
+ * NOTE: Android 15 also blocks some service types at boot, dataSync among them, so the type is connectedDevice.
+ * NOTE: A refused foreground start is logged and stops the service instead of crashing the process.
  */
 class SyncForegroundService : Service() {
 
@@ -71,6 +69,7 @@ class SyncForegroundService : Service() {
     @Volatile private var rootRefusalReason: String? = null
     @Volatile private var lastProcessedConfMtime = 0L
     @Volatile private var lastConfHash = 0
+    private var uidRefusalLogged = false
 
     override fun onCreate() {
         super.onCreate()
@@ -79,7 +78,11 @@ class SyncForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForegroundCompat()
+        // NOTE: A service that is already running keeps running, so only a refused first start stops here.
+        if (!startForegroundCompat() && pollThread == null) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (pollThread == null) {
             running = true
             pollThread = Thread({ runLoop() }, "copyclip-sync-service").apply {
@@ -124,7 +127,15 @@ class SyncForegroundService : Service() {
                 bridgeStarted = false
             }
             publishState()
-            if (!bound && ShizukuManager.hasPermission() && rootRefusalReason == null) {
+            val uidRefusal = shizukuUidRefusal()
+            if (uidRefusal != null && !uidRefusalLogged) {
+                uidRefusalLogged = true
+                Log.w("CopyClip", "not binding: $uidRefusal")
+            }
+            // NOTE: Binding through a root Shizuku starts an app process as root, so only a shell Shizuku is bound.
+            if (!bound && ShizukuManager.hasPermission() && rootRefusalReason == null &&
+                ShizukuManager.serverUid() == ShizukuManager.SHELL_UID
+            ) {
                 bound = true
                 ShizukuManager.bind(packageName) { service ->
                     if (service == null) bound = false
@@ -146,11 +157,13 @@ class SyncForegroundService : Service() {
                             rootRefusalReason = reason
                             Log.e("CopyClip", "stopping: $reason")
                         }
-                        service.destroy()
+                        // NOTE: destroy() ends the remote process, so the call itself can throw.
+                        runCatching { service.destroy() }
                         bound = false
                         bridgeStarted = false
                     }
                 } catch (t: Throwable) {
+                    Log.w("CopyClip", "bridge start failed", t)
                     bound = false
                     bridgeStarted = false
                 }
@@ -201,8 +214,15 @@ class SyncForegroundService : Service() {
         else -> status
     }
 
+    /** Non null while Shizuku runs as anything other than the shell user, root included. */
+    private fun shizukuUidRefusal(): String? {
+        val uid = ShizukuManager.serverUid()
+        if (uid == -1 || uid == ShizukuManager.SHELL_UID) return null
+        return "refused: Shizuku runs as uid $uid, not shell (${ShizukuManager.SHELL_UID})"
+    }
+
     private fun publishState() {
-        val status = rootRefusalReason ?: try {
+        val status = shizukuUidRefusal() ?: rootRefusalReason ?: try {
             ShizukuManager.service?.bridgeStatus ?: "not started"
         } catch (t: Throwable) {
             "error: ${t.message}"
@@ -268,16 +288,26 @@ class SyncForegroundService : Service() {
             .build()
     }
 
-    private fun startForegroundCompat() {
+    /** Returns false when Android refuses the foreground start, which must not crash the process. */
+    private fun startForegroundCompat(): Boolean {
         val initialText = "Starting..."
         lastNotificationText = initialText
         val notification = buildNotification(initialText)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+            true
+        } catch (e: IllegalStateException) {
+            Log.w("CopyClip", "Android refused the foreground service start", e)
+            false
+        } catch (e: SecurityException) {
+            Log.w("CopyClip", "Android refused the foreground service start", e)
+            false
         }
     }
 

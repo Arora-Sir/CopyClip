@@ -185,7 +185,7 @@ last reboot yet.
 
 ### 3.2 Install the CopyClip app
 
-Build the APK (`android_app/`, package `com.mohitarora.copyclip`):
+Build the APK (`android_app/`, package `com.mohitarora.copyclip`). The build copies `bin\clipbridge.dex` into the app and stops if that file is missing, so run `.\android\build_dex.ps1` first.
 
 ```powershell
 cd android_app

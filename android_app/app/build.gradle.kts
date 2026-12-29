@@ -38,6 +38,21 @@ android {
     }
 }
 
+// NOTE: The APK carries the same helper the desktop ships, copied from bin at build time.
+// NOTE: A build without this file used to succeed and ship an app whose bridge could never start.
+val bundleClipBridge = tasks.register("bundleClipBridge") {
+    val source = rootProject.file("../bin/clipbridge.dex")
+    val target = file("src/main/assets/clipbridge.dex")
+    doLast {
+        if (!source.isFile) throw GradleException("bin/clipbridge.dex is missing. Run android/build_dex.ps1 first.")
+        source.copyTo(target, overwrite = true)
+    }
+}
+
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
+    dependsOn(bundleClipBridge)
+}
+
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.01.00"))
     implementation("androidx.compose.ui:ui")

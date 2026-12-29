@@ -3,7 +3,9 @@ package com.mohitarora.copyclip.shizuku
 import android.content.ComponentName
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import com.mohitarora.copyclip.IUserService
 import rikka.shizuku.Shizuku
 
@@ -25,11 +27,31 @@ import rikka.shizuku.Shizuku
  */
 object ShizukuManager {
     private const val REQUEST_CODE = 1001
+    const val SHELL_UID = 2000
 
-    var service: IUserService? = null
+    @Volatile var service: IUserService? = null
         private set
 
     @Volatile private var initialized = false
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    @Volatile private var onBindResult: (IUserService?) -> Unit = {}
+
+    // NOTE: Shizuku keeps callbacks in an unsynchronised HashSet and walks it on the main thread.
+    // NOTE: One connection object, added only on the main thread, keeps that set from changing during the walk.
+    private val connection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+            service = if (binder != null && binder.pingBinder()) {
+                IUserService.Stub.asInterface(binder)
+            } else null
+            onBindResult(service)
+        }
+
+        override fun onServiceDisconnected(name: ComponentName?) {
+            service = null
+            onBindResult(null)
+        }
+    }
 
     /** Idempotent: CopyClipApp and SyncForegroundService both call this in the same process. */
     fun init(onBinderChange: () -> Unit) {
@@ -69,26 +91,29 @@ object ShizukuManager {
         }
     }
 
+    /** The UID the Shizuku server runs as, or -1 while it is unknown. */
+    fun serverUid(): Int = try {
+        Shizuku.getUid()
+    } catch (t: Throwable) {
+        -1
+    }
+
     fun bind(appId: String, onResult: (IUserService?) -> Unit) {
+        onBindResult = onResult
         val args = Shizuku.UserServiceArgs(ComponentName(appId, ClipBridgeService::class.java.name))
             .daemon(false)
             .processNameSuffix("service")
             .debuggable(true)
             .version(1)
 
-        val conn = object : ServiceConnection {
-            override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
-                service = if (binder != null && binder.pingBinder()) {
-                    IUserService.Stub.asInterface(binder)
-                } else null
-                onResult(service)
-            }
-
-            override fun onServiceDisconnected(name: ComponentName?) {
-                service = null
+        mainHandler.post {
+            try {
+                Shizuku.bindUserService(args, connection)
+            } catch (t: Throwable) {
+                // NOTE: Shizuku can die between the permission check and this call.
+                android.util.Log.w("CopyClip", "bind failed", t)
                 onResult(null)
             }
         }
-        Shizuku.bindUserService(args, conn)
     }
 }
