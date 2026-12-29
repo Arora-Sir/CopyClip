@@ -336,8 +336,10 @@ fn prune_previous_boot(db: &Connection, boot: &str) -> rusqlite::Result<()> {
 }
 
 fn open_db(path: &Path) -> Result<Connection> {
-    if let Some(parent) = path.parent() {
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(parent)?;
+        // NOTE: Restrict the folder so the database and each journal SQLite creates inside it inherit the same access.
+        copyclip_platform::shell::restrict_to_current_user(parent);
     }
     let mut db = Connection::open(path)?;
     db.busy_timeout(Duration::from_millis(200))?;
@@ -864,6 +866,24 @@ mod tests {
         assert_eq!(log.get_text(id).as_deref(), Some("session only"));
         assert!(log.clear().is_err());
         assert_eq!(log.get_text(id).as_deref(), Some("session only"));
+    }
+
+    #[test]
+    fn history_folder_and_files_are_limited_to_the_user_and_system() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("activity");
+        let path = folder.join("history.sqlite3");
+        // A database written by an earlier version still carries the parent's inherited entries.
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(&path, b"").unwrap();
+        drop(open_db(&path).unwrap());
+        for target in [&folder, &path] {
+            let acl = String::from_utf8_lossy(&std::process::Command::new("icacls").arg(target).output().unwrap().stdout).into_owned();
+            assert!(acl.contains("SYSTEM"), "{acl}");
+            for broad in [r"BUILTIN\Administrators", r"BUILTIN\Users", "Everyone"] {
+                assert!(!acl.contains(broad), "{broad} still in {acl}");
+            }
+        }
     }
 
     #[test]

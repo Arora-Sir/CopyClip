@@ -29,7 +29,7 @@ The window is a web page talking to the app over loopback. The black-box tests i
 - state-changing calls must send JSON and, when using the cookie, a matching `Origin`, which blocks cross-site form posts;
 - only a fixed list of static files is served, and folder-opening endpoints accept a name from a fixed set, never a path.
 
-The token is also stored in `state/control.json` for `CopyClip.exe --status`. CopyClip locks that file to your Windows user and SYSTEM before it writes the token, and locks `copyclip.key` the same way at every start. Other accounts on the PC cannot read either file. Any program running as you can, which is the same exposure as the clipboard itself.
+The token is also stored in `state/control.json` for `CopyClip.exe --status`. CopyClip locks that file to your Windows user and SYSTEM before it writes the token, and locks `copyclip.key` the same way at every start. It locks the `state/activity` folder, which holds saved history, whenever it opens that history. Other accounts on the PC cannot read any of these. Any program running as you can, which is the same exposure as the clipboard itself.
 
 A settings backup holds your device addresses, and with a password it also holds the pairing key, encrypted. A backup without a password is readable and never holds the key. Restore only a file you made yourself, because a restore sends your clipboard to the devices listed in it. A restore never takes the `adb` program path from the file (`docs/adr/0011-backup-file-and-restore.md`).
 

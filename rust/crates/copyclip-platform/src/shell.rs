@@ -148,8 +148,8 @@ pub fn attach_parent_console() {
     }
 }
 
-/// Limit a secret file to the signed-in user and SYSTEM, dropping inherited entries (a D: drive usually grants every local account read access).
-/// Returns false when the file is missing or icacls fails.
+/// Limit a secret file, or a folder and everything created in it, to the signed-in user and SYSTEM, dropping inherited entries (a D: drive usually grants every local account read access).
+/// Returns false when the path is missing or icacls fails.
 pub fn restrict_to_current_user(path: &std::path::Path) -> bool {
     use std::os::windows::process::CommandExt;
     if !path.exists() {
@@ -158,11 +158,12 @@ pub fn restrict_to_current_user(path: &std::path::Path) -> bool {
     let domain = std::env::var("USERDOMAIN").unwrap_or_default();
     let name = std::env::var("USERNAME").unwrap_or_default();
     let user = if domain.is_empty() { name } else { format!("{domain}\\{name}") };
+    let rights = if path.is_dir() { "(OI)(CI)(F)" } else { "(F)" };
     let out = std::process::Command::new("icacls")
         .arg(path)
         .args(["/inheritance:r", "/grant:r"])
-        .arg(format!("{user}:(F)"))
-        .arg("*S-1-5-18:(F)")
+        .arg(format!("{user}:{rights}"))
+        .arg(format!("*S-1-5-18:{rights}"))
         .creation_flags(0x0800_0000)
         .output();
     match out {
