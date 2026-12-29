@@ -34,11 +34,10 @@ On the emulator `a17`, real reboots showed the three cases.
 
 A later real reboot of the emulator with Shizuku kept off started the service from `BOOT_COMPLETED` again, about 44 seconds after the boot finished.
 
-## Not verified
-A real reboot of a physical device.
-
 ## Closing tests
 On 29 December the phone and the tablet each passed 20 force stop and wake cycles, with the service in the foreground every time and no crash. An emulator running Android 16 also started the service from `BOOT_COMPLETED` after each of three real reboots, with no crash.
+
+The phone was then restarted with the app installed. The service ran in the foreground with `types=0x00000010` and no crash or freeze was recorded. Android first started the app process for a content provider and recorded the service start as allowed with `code:SHELL`. Shizuku starts by itself on that phone, so it most likely woke the app. That is inferred, because the caller was not captured. The emulator reboots above cover the start with Shizuku off.
 
 ## Roll back
 Revert the commit that carries this fix.

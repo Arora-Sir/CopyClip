@@ -95,6 +95,8 @@ separate tool (Sefirah), if still installed, can also relay laptop-to-pixel inde
 of any of this, though it's now redundant with Tier 1 for that specific direction. Full
 setup for every path: [SETUP.md](SETUP.md).
 
+**Update (2026-12-29):** five faults in the installed app were fixed, see BUG-030 to BUG-034 in [docs/bugs](docs/bugs/README.md). The foreground service now has the type `connectedDevice`, so Android 15 and newer can start it after a boot, and a refused start is logged instead of crashing the app. The app holds one Shizuku connection. It binds the helper service only while the Shizuku server runs as the shell user, so a root Shizuku no longer starts a root process, and `requireShellUid()` stays as a second guard. The build copies `bin\clipbridge.dex` into the app and stops if that file is missing. Two traps matter when testing on an emulator. A plain `am start` does not reopen the app over a leftover permission dialog, so add `--activity-clear-task`. A Shizuku permission granted with `pm grant` is not seen until Shizuku restarts.
+
 **A second, non-obvious discovery: a locked phone silently discards clipboard writes.**
 Not screen-off: the actual keyguard lock. With the phone locked, `setPrimaryClip` returns
 successfully but the write is thrown away, and `getPrimaryClip` returns null. Nothing raises
