@@ -1,7 +1,7 @@
 # BUG-021: The same multi-line text hashes differently with CRLF and LF line endings
 
 ## Status
-OPEN. Characterised by a test, **not fixed, not measured on devices.** This is inferred from the code.
+**CLOSED, not to be fixed (2026-12-29).** Measured in both directions on 2026-11-18 with no bounce. Reopen if a bounce is seen in real use.
 
 ## Severity
 Unknown until measured. If it happens in practice it breaks loop prevention for multi-line clips.

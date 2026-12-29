@@ -28,7 +28,7 @@ in real use, not merely when a test passes.
 | [BUG-018](BUG-018-dashboard-tcl-crash-takes-down-sync.md) | Opening the Tk dashboard crashes the whole tray process (Tcl panic, same fault offset six times), taking sync down | **High** | **CLOSED 2026-12-08** |
 | [BUG-019](BUG-019-repeated-errors-flood-the-log.md) | One repeated failure writes thousands of identical tracebacks and buries real history | Medium | **CLOSED 2026-12-08** |
 | [BUG-020](BUG-020-robustness-and-security-hardening-batch.md) | Fifteen robustness and security gaps from the audit and fuzzing (paused outbox loss, TCP hang, unbounded reads, PID kill) | Medium-High | **CLOSED 2026-12-08** |
-| [BUG-021](BUG-021-newline-style-changes-clip-identity.md) | CRLF and LF versions of the same text hash differently | Low | **OPEN (low), measured both directions: no bounce, no fix needed so far** |
+| [BUG-021](BUG-021-newline-style-changes-clip-identity.md) | CRLF and LF versions of the same text hash differently | Low | **CLOSED, not to be fixed: measured both directions, no bounce (2026-12-29)** |
 | [BUG-022](BUG-022-tray-click-opens-many-windows-and-white-focus-ring.md) | Tray click opened several windows, the window ran inside the daily browser, and a white focus ring framed the content | Medium | **CLOSED 2026-12-08** |
 | [BUG-023](BUG-023-screenshot-resave-twin-and-silent-exits.md) | One screenshot arrived twice with different bytes, and the daemon could exit without a trace | Medium | **CLOSED 2026-12-08** |
 | [BUG-024](BUG-024-logs-screen-scroll-jump-and-preview-clips.md) | Logs screen jumped on open, startup warning top right, small preview images synced as clips | Low | **CLOSED 2026-12-08** |
