@@ -36,7 +36,7 @@ pub fn png_from_bgra(img: &Bgra, has_alpha: bool) -> Vec<u8> {
     let mut raw = Vec::with_capacity(h * (w * bpp + 1));
     for row in img.pixels.chunks_exact(w * 4) {
         raw.push(0);
-        for px in row.chunks_exact(4) {
+        for px in row.as_chunks::<4>().0 {
             raw.extend_from_slice(&[px[2], px[1], px[0]]);
             if has_alpha {
                 raw.push(px[3]);
@@ -103,7 +103,7 @@ pub fn dib_to_png(dib: &[u8]) -> Result<Vec<u8>, ImageError> {
         if bytes_pp == 4 {
             pixels.extend_from_slice(row);
         } else {
-            for px in row.chunks_exact(3) {
+            for px in row.as_chunks::<3>().0 {
                 pixels.extend_from_slice(&[px[0], px[1], px[2], 255]);
             }
         }
