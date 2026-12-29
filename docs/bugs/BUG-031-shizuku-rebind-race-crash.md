@@ -29,7 +29,7 @@ On the Pixel the repeat came from BUG-033. The installed APK had no helper file,
 `ShizukuManager` uses one `ServiceConnection` object and binds only on the main thread. Adding the same object again does not change the set. A failed bridge start now logs a warning.
 
 ## Verification
-On the emulator `a17` with Shizuku running as shell, a temporary delay in both the old and the new code made the binds overlap. The old code made 5 bind calls with 5 connection objects and crashed with `ConcurrentModificationException` at `ShizukuServiceConnection.java:50`, the line in the Pixel trace. The new code made 5 bind calls with 1 connection object and did not crash.
+On the emulator `a17` with Shizuku running as shell, a temporary delay in both the old and the new code made the binds overlap. The old code made 5 bind calls with 5 connection objects and crashed with `ConcurrentModificationException` at `ShizukuServiceConnection.java:50`, the line in the Pixel trace. The new code made 5 bind calls with 1 connection object and did not crash. A second run gave the same split, with 10 connection objects and a crash for the old code and 1 object and no crash for the new code.
 
 The normal path was checked on the same emulator with the final build and a throwaway key. The handshake, `PING`, `SET` and `GET` over `adb forward` returned the same text. Shizuku was then killed and started again. The app stayed up, bound again and passed the same round trip.
 

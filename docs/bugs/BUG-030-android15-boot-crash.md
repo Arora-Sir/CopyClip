@@ -32,6 +32,8 @@ On the emulator `a17`, real reboots showed the three cases.
 * The fixed build started the service with `code:BOOT_COMPLETED`, ran it in the foreground with `types=0x00000010` and did not crash.
 * A build that declares `dataSync` again had `startForeground` refused. It logged the warning, stayed up and did not crash.
 
+A later real reboot of the emulator with Shizuku kept off started the service from `BOOT_COMPLETED` again, about 44 seconds after the boot finished.
+
 ## Not verified
 A real reboot of a physical device.
 

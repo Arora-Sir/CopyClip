@@ -30,8 +30,7 @@ The BUG-030 checks on the phone and the tablet did not show this because Shizuku
 ## Verification
 On the same emulator with Shizuku stopped, the fixed build was woken the same way. The system refused the start, the app logged `Android refused the foreground service start`, the process stayed alive and the crash buffer stayed empty. A real reboot of the emulator then started the service normally.
 
-## Not verified
-Opening the app from the launcher straight after a force stop.
+With Shizuku stopped, the app was also force stopped and then opened from its launcher icon. The start was allowed because the app was in front (`code:PROC_STATE_TOP`). The service ran in the foreground and the crash buffer stayed empty.
 
 ## Roll back
 Revert the commit that carries this fix.
