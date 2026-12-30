@@ -111,6 +111,16 @@ fn open() -> Result<Opened<'static>, ClipError> {
     Err(ClipError::Busy(attempts, unsafe { GetLastError() }))
 }
 
+/// One try at opening the clipboard, without the waits of a real read or write. It failed for twenty minutes with the PC locked (BUG-035).
+pub fn can_open() -> bool {
+    let _guard = access().lock().unwrap_or_else(|e| e.into_inner());
+    let opened = unsafe { OpenClipboard(OWNER.load(Ordering::Relaxed) as HWND) } != 0;
+    if opened {
+        unsafe { CloseClipboard() };
+    }
+    opened
+}
+
 pub fn sequence_number() -> u32 {
     unsafe { GetClipboardSequenceNumber() }
 }
@@ -436,6 +446,37 @@ mod tests {
     //! cargo test -p copyclip-platform -- --ignored --test-threads=1
 
     use super::*;
+
+    #[test]
+    #[ignore]
+    fn can_open_follows_whether_the_clipboard_is_free() {
+        let before = sequence_number();
+        assert!(can_open());
+        let (held_tx, held_rx) = std::sync::mpsc::channel();
+        let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
+        // NOTE: Another thread opens it outside the process lock, which stands in for a locked PC or a busy app.
+        // NOTE: The holder needs a window of its own, because Windows lets two openers with no window share the clipboard.
+        let holder = std::thread::spawn(move || {
+            let class = wide("STATIC");
+            let hwnd = unsafe {
+                CreateWindowExW(0, class.as_ptr(), std::ptr::null(), 0, 0, 0, 0, 0, HWND_MESSAGE, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null())
+            };
+            assert!(!hwnd.is_null());
+            assert_ne!(unsafe { OpenClipboard(hwnd) }, 0);
+            held_tx.send(()).unwrap();
+            done_rx.recv().unwrap();
+            unsafe {
+                CloseClipboard();
+                DestroyWindow(hwnd);
+            }
+        });
+        held_rx.recv().unwrap();
+        assert!(!can_open());
+        done_tx.send(()).unwrap();
+        holder.join().unwrap();
+        assert!(can_open());
+        assert_eq!(sequence_number(), before, "nothing was written");
+    }
 
     #[test]
     #[ignore]

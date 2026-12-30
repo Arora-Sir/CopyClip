@@ -42,6 +42,7 @@ in real use, not merely when a test passes.
 | [BUG-032](BUG-032-root-shizuku-user-service.md) | With a root Shizuku the app kept a root process and logged a refusal every 4 seconds | Medium | **CLOSED on tests (2026-12-29), long everyday use not observed** |
 | [BUG-033](BUG-033-apk-built-without-helper.md) | The app could be built with no ClipBridge helper, or with a stale one | Medium | **CLOSED on tests (2026-12-29), long everyday use not observed** |
 | [BUG-034](BUG-034-boot-receiver-crash-after-force-stop.md) | The Android app crashed when woken after a force stop while Shizuku was not running | Low | **CLOSED on tests (2026-12-29), long everyday use not observed** |
+| [BUG-035](BUG-035-locked-pc-saves-the-same-screenshot-again-and-again.md) | While the PC was locked, one screenshot was saved again every 20 seconds and syncs to other devices ran late | Medium (disk and log growth, delayed sync) | **OPEN, fixed in code, not yet confirmed by locking the PC** |
 
 ## Companion files
 

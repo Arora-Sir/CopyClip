@@ -13,6 +13,7 @@ struct FakeNode {
     result: Mutex<WriteResult>,
     writes: Mutex<Vec<ClipPayload>>,
     refreshes: AtomicUsize,
+    ready: AtomicBool,
 }
 
 impl FakeNode {
@@ -23,6 +24,7 @@ impl FakeNode {
             result: Mutex::new(WriteResult::Ok),
             writes: Mutex::new(Vec::new()),
             refreshes: AtomicUsize::new(0),
+            ready: AtomicBool::new(true),
         })
     }
     fn texts(&self) -> Vec<String> {
@@ -49,6 +51,9 @@ impl ClipboardNode for FakeNode {
     }
     fn request_refresh(&self) {
         self.refreshes.fetch_add(1, Ordering::Relaxed);
+    }
+    fn ready_to_retry(&self) -> bool {
+        self.ready.load(Ordering::Relaxed)
     }
 }
 
@@ -298,6 +303,23 @@ fn paused_device_and_global_pause() {
     s.hub.set_paused(true);
     s.hub.on_clip(text("q", "laptop"), false);
     assert_eq!(s.phone.texts(), vec!["p"]);
+}
+
+#[test]
+fn queued_write_waits_while_the_clipboard_cannot_be_opened() {
+    let s = setup(None, Policy::default());
+    *s.laptop.result.lock().unwrap() = WriteResult::Failed;
+    s.laptop.ready.store(false, Ordering::Relaxed);
+    s.hub.on_clip(text("while locked", "phone"), false);
+    for _ in 0..3 {
+        s.hub.tick();
+    }
+    assert_eq!(s.laptop.texts().len(), 1, "one try on arrival and none while it cannot be opened");
+    *s.laptop.result.lock().unwrap() = WriteResult::Ok;
+    s.laptop.ready.store(true, Ordering::Relaxed);
+    s.hub.tick();
+    s.hub.tick();
+    assert_eq!(s.laptop.texts(), vec!["while locked", "while locked"], "delivered once after that, then gone from the queue");
 }
 
 #[test]

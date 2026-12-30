@@ -70,6 +70,10 @@ pub trait ClipboardNode: Send + Sync {
     fn set_camera_backup(&self, _enable: bool) {}
 
     // This PC's abilities.
+    /// False while the clipboard cannot be opened, as was seen with the PC locked. A queued write then waits instead of being tried.
+    fn ready_to_retry(&self) -> bool {
+        true
+    }
     fn sensitive_wipe_s(&self) -> Option<f64> {
         None
     }

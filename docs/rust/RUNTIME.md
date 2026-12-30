@@ -127,7 +127,7 @@ Temp files are `.<name>-<random>.tmp` in the same folder. A file left behind by 
 | `copyclip-<device>` | Device supervisor: connect, pump inbound lines, reconnect with backoff |
 | Reader threads, `copyclip-tcp-reader` | One per channel, lines into the transport inbox |
 | `copyclip-<device>-connect` | Runs the hub's on_connect off the pump thread |
-| `copyclip-tick` | Every 2 s: domain tick, read modes, outbox drain |
+| `copyclip-tick` | Every 2 s: domain tick, read modes, outbox drain. A write queued for this PC waits while its clipboard cannot be opened |
 | `copyclip-push`, `copyclip-push-client` | Push listener accept loop, one thread per connection |
 | `copyclip-api`, `copyclip-api-req` | HTTP server, one thread per request |
 | `copyclip-hotkeys`, `copyclip-hotkey-worker`, `copyclip-tray-refresh` | Global shortcuts, their actions, tray menu refresh |

@@ -815,7 +815,7 @@ impl Hub {
             match kind {
                 "node" => {
                     let Some(node) = self.node(ident) else { continue };
-                    if !node.available() || self.is_device_paused(ident) {
+                    if !node.available() || self.is_device_paused(ident) || !node.ready_to_retry() {
                         continue;
                     }
                     if self.deliver_to_node(&node, &payload, &payload.origin.clone(), true, None) {

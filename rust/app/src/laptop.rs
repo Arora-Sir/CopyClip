@@ -64,7 +64,8 @@ impl Saver {
     fn save_screenshot(&self, p: &ClipPayload, name: &str) {
         let st = self.storage.lock().unwrap().clone();
         let Some(base) = st.screenshot_dir else { return };
-        if !self.dedup.observe(p.sha256(), "local") {
+        // NOTE: A retried write comes through here again, often after the 20 second window, so an image already on disk is not saved twice (BUG-035).
+        if !self.dedup.observe(p.sha256(), "local") || self.saved_path(p.sha256()).is_some() {
             return;
         }
         let custom = st.device_paths.iter().find(|(n, _)| *n == p.origin).map(|(_, v)| v.trim().to_string()).filter(|v| !v.is_empty());
@@ -280,6 +281,9 @@ impl ClipboardNode for WindowsNode {
     fn available(&self) -> bool {
         self.running.load(Ordering::Relaxed)
     }
+    fn ready_to_retry(&self) -> bool {
+        copyclip_platform::clipboard::can_open()
+    }
     fn write(&self, p: &ClipPayload) -> WriteResult {
         use copyclip_platform::clipboard as cb;
         let st = self.saver.storage.lock().unwrap().clone();
@@ -444,5 +448,33 @@ impl ClipboardNode for MemoryNode {
     fn copy_image(&self, data: Vec<u8>, mime: &str) -> Result<(), String> {
         self.inject(ClipPayload::new(mime, data, "laptop"));
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn files(dir: &Path) -> usize {
+        std::fs::read_dir(dir).unwrap().count()
+    }
+
+    #[test]
+    fn screenshot_already_on_disk_is_not_saved_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut saver = Saver::new(LaptopStorage { screenshot_dir: Some(dir.path().into()), include_devices: true, ..Default::default() });
+        // NOTE: A zero window stands for a retry that arrives after the 20 second window has passed.
+        saver.dedup = RecentClips::new(0.0);
+        let shot = ClipPayload::new("image/png", vec![7u8; 100], "phone");
+        let again = || {
+            std::thread::sleep(Duration::from_millis(50));
+            saver.save_screenshot(&shot, "laptop");
+        };
+        again();
+        again();
+        assert_eq!(files(dir.path()), 1, "the file is already there");
+        std::fs::remove_file(saver.saved_path(shot.sha256()).unwrap()).unwrap();
+        again();
+        assert_eq!(files(dir.path()), 1, "a deleted file is saved afresh");
     }
 }

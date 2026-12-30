@@ -32,7 +32,7 @@ Every row is a workaround that exists because a real failure was measured. A por
 | Quirk | What to reproduce | Where |
 | --- | --- | --- |
 | Screenshot backup names | `Screenshot YYYY-MM-DD HHMMSS.<ext>`, then ` (2)`, ` (3)` on collision. Extension from the MIME (`.jpg`, `.gif`, `.bmp`, `.webp`, else `.png`) | `WindowsNode._maybe_save_screenshot` |
-| Windows fires two changes for one snip | Skip saving the same hash again within 20 s | `WindowsNode._screenshot_dedup` |
+| Windows fires two changes for one snip | Skip saving the same hash again within 20 s, and for as long as the file saved for it still exists (BUG-035) | `WindowsNode._screenshot_dedup`, `Saver::save_screenshot` |
 | Samsung's preview thumbnail saved beside the real shot | Delete a file saved within 8 s that was under 60,000 bytes when the new image is more than 3 times larger | `WindowsNode._maybe_save_screenshot` |
 | Device re-saves a screenshot with Exif | Replace the file saved within 8 s for the same device with the version that has capture metadata | `WindowsNode.replace_last_screenshot`, `Hub._is_resaved_image` |
 | Folder per device | Custom `device_screenshot_paths[name]`, else `<dir>/<name>` when `screenshot_device_subfolders`, else `<dir>` | `WindowsNode._maybe_save_screenshot` |
@@ -53,6 +53,7 @@ Every row is a workaround that exists because a real failure was measured. A por
 | Domain targets that fail | Queue once at the domain level, never at the node level, so a retry re-elects the representative | `Hub._deliver_to_domain` | |
 | Outbox holds one item per target | A newer put replaces the older one. Same hash put twice does not rewrite the file. Sensitive payloads never reach disk. Images go to `state/outbox/<key>.bin` sidecars | `core/outbox.py` | |
 | Continuity health | A probe after each real write to a representative. 8 s grace. 3 misses in a row switch to writing every member, any confirmation switches back | `domains/sync_domain.py` | |
+| The clipboard is refused for minutes at a time, seen with the PC locked | Before retrying a write queued for this PC, open the clipboard once and wait if it does not open. A full try blocks the router for about 4 s, longer than the 2 s tick, so retries pile up ahead of new clips | `Hub::drain_outbox`, `clipboard::can_open` | BUG-035 |
 
 ## Devices (PC side)
 
