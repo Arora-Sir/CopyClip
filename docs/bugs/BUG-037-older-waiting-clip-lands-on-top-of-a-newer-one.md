@@ -1,6 +1,6 @@
 # BUG-037: An older waiting clip could land on top of a newer one
 
-**Status:** OPEN. Fixed on 2026-12-30 with tests that fail without the fix, released in 4.0.1 and checked in Windows Sandbox. Not yet seen in real use.
+**Status:** CLOSED on tests on 2026-12-30, released in 4.0.1. Long everyday use not observed.
 
 ## What happened
 
@@ -30,6 +30,6 @@ A device that reconnects and reports a clip the hub has never seen counts as a n
 
 Four tests in `rust/crates/copyclip-core/src/hub/tests.rs`: a newer delivery, a newer delivery to a domain, a copy made on the device, and a late report of an old clip.
 
-## Still to confirm
+## Not observed
 
-Seen working on this PC and the phone in daily use.
+Long everyday use on this PC and the phone. Reopen this if an old clip ever replaces a newer one.

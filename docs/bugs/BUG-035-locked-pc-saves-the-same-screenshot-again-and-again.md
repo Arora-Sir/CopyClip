@@ -1,6 +1,6 @@
 # BUG-035: While the PC was locked, one screenshot was saved again every 20 seconds
 
-**Status:** OPEN. Fixed on 2026-12-30, released in 4.0.1 and checked in Windows Sandbox. Not yet confirmed by locking the PC.
+**Status:** CONFIRMED, fixed on the real PC on 2026-12-30. Released in 4.0.1.
 
 ## What happened
 
@@ -27,7 +27,7 @@ The duplicate files are explained by the code. `Saver` in `rust/app/src/laptop.r
 
 The retries came from `drain_outbox`, which runs on every 2 second tick and tried the queued write in full each time. A full try waits about 4 seconds before it gives up. The ticks arrived faster than the router could finish them, so new clips queued behind them and reached the other devices late. This is inferred from the code and fits the measured delays. The delay grows with the length of the lock.
 
-The refused clipboard is likely caused by the locked PC. This has not been reproduced.
+The refused clipboard is caused by the locked PC. The lock test below reproduced the same error.
 
 Both pieces of code are unchanged since 4.0.0-alpha.8.
 
@@ -55,9 +55,17 @@ A test window held the clipboard for 50 seconds while a phone screenshot arrived
 | Failed image writes | 10 | 1 |
 | A second device got the next text | Not within the test | After 4.4 seconds |
 
-## Still to confirm
+## Confirmed on the real PC
 
-Install a build with the fix, lock the PC, take a phone screenshot, wait a few minutes and unlock. Expect one file, the image on the clipboard within seconds, and no repeating log lines.
+The maintainer locked the PC at 16:00 on 2026-12-30 with 4.0.1 installed and unlocked it at about 16:17. Two screenshots were taken on the phone while it was locked.
+
+| Measure | Result |
+| :--- | :--- |
+| Files on the PC | 2, one for each screenshot |
+| Time from screenshot to file | 2.0 and 1.5 seconds |
+| Failed image writes | 2, one for each screenshot, then none for the rest of the lock |
+| The same screenshots on the Pixel | Within 7 seconds, while the PC was still locked |
+| PC clipboard at the unlock | The waiting screenshot arrived as the PC was unlocked |
 
 ## Cleanup
 

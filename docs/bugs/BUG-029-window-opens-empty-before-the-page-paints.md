@@ -1,7 +1,7 @@
 # BUG-029: The window and flyout opened empty and see-through
 
 ## Status
-FIXED IN CODE on 2026-12-07 and checked on the owner's installed hub. OPEN until the owner confirms it in everyday use.
+CLOSED on log evidence on 2026-12-30. Fixed on 2026-12-07 and checked on the owner's installed hub. The installed logs record 36 window openings, each shown after the page had painted. The logs cannot see the screen, so reopen this if an empty window appears.
 
 ## Severity
 Low. Nothing was lost. On a busy PC the app looked broken for a second or more after a tray click.

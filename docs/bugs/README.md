@@ -36,15 +36,15 @@ in real use, not merely when a test passes.
 | [BUG-026](BUG-026-push-and-stream-handshake-never-checked-the-server.md) | The push and direct-stream handshakes let the server skip proving the key, so a rogue listener could receive a clip | Medium (security) | **FIXED, verified live on phone, tablet (2026-11-25) and Pixel (2026-12-05)** |
 | [BUG-028](BUG-028-activity-copy-never-resent-to-devices.md) | The copy button in Overview and Activity put the clip on this PC only and never resent it to the devices, even with Copy again to refresh on | Low | **CLOSED 2026-12-08** |
 | [BUG-027](BUG-027-reconnect-catch-up-read-counted-as-a-re-copy.md) | The clip a device re-reports after a reconnect counted as a re-copy and could overwrite a newer laptop clip | Medium | **FIXED, confirmed in real use 2026-12-04 (0 re-copies in 11 reconnects and 52 unlocks)** |
-| [BUG-029](BUG-029-window-opens-empty-before-the-page-paints.md) | The window and flyout appeared empty and see-through for a second or more before the interface was drawn | Low | **FIXED IN CODE, checked on the installed hub, OPEN until everyday use** |
+| [BUG-029](BUG-029-window-opens-empty-before-the-page-paints.md) | The window and flyout appeared empty and see-through for a second or more before the interface was drawn | Low | **CLOSED on log evidence (2026-12-30), not confirmed by eye** |
 | [BUG-030](BUG-030-android15-boot-crash.md) | The Android app crashed after every boot on Android 15 and newer | Medium | **CLOSED on tests (2026-12-29), passed one phone restart, long everyday use not observed** |
 | [BUG-031](BUG-031-shizuku-rebind-race-crash.md) | The Android app crashed with ConcurrentModificationException while binding Shizuku | Medium | **CLOSED on tests (2026-12-29), long everyday use not observed** |
 | [BUG-032](BUG-032-root-shizuku-user-service.md) | With a root Shizuku the app kept a root process and logged a refusal every 4 seconds | Medium | **CLOSED on tests (2026-12-29), long everyday use not observed** |
 | [BUG-033](BUG-033-apk-built-without-helper.md) | The app could be built with no ClipBridge helper, or with a stale one | Medium | **CLOSED on tests (2026-12-29), long everyday use not observed** |
 | [BUG-034](BUG-034-boot-receiver-crash-after-force-stop.md) | The Android app crashed when woken after a force stop while Shizuku was not running | Low | **CLOSED on tests (2026-12-29), long everyday use not observed** |
-| [BUG-035](BUG-035-locked-pc-saves-the-same-screenshot-again-and-again.md) | While the PC was locked, one screenshot was saved again every 20 seconds and syncs to other devices ran late | Medium (disk and log growth, delayed sync) | **OPEN, fixed in 4.0.1, not yet confirmed by locking the PC** |
+| [BUG-035](BUG-035-locked-pc-saves-the-same-screenshot-again-and-again.md) | While the PC was locked, one screenshot was saved again every 20 seconds and syncs to other devices ran late | Medium (disk and log growth, delayed sync) | **CONFIRMED, fixed on the real PC (2026-12-30)** |
 | [BUG-036](BUG-036-windows-restart-logged-as-a-crash.md) | A Windows restart was logged as a crash at the next start | Low (false warning, shutdown steps skipped) | **OPEN, fixed in 4.0.1, not yet seen across a real restart** |
-| [BUG-037](BUG-037-older-waiting-clip-lands-on-top-of-a-newer-one.md) | A clip still waiting to be written could later replace a newer one | Medium (the newest copy was lost) | **OPEN, fixed in 4.0.1, not yet seen in real use** |
+| [BUG-037](BUG-037-older-waiting-clip-lands-on-top-of-a-newer-one.md) | A clip still waiting to be written could later replace a newer one | Medium (the newest copy was lost) | **CLOSED on tests (2026-12-30), long everyday use not observed** |
 
 ## Companion files
 
