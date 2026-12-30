@@ -448,7 +448,9 @@ impl Hub {
         let catching_up = st.in_catchup(&source);
         if catching_up {
             log::debug!(target: LOG, "[{source}] report inside the catch-up window; not treated as a re-copy");
-        } else if opts.allow_recopy && self.dedup.is_recopy(&sha, &source, guard) {
+        }
+        let recopy = !catching_up && opts.allow_recopy && self.dedup.is_recopy(&sha, &source, guard);
+        if recopy {
             log::info!(target: LOG, "[{source}] local re-copy of {}; refreshing mesh", payload.short());
             self.dedup.prepare_for_redelivery(&sha, &source);
         }
@@ -462,6 +464,7 @@ impl Hub {
             b.set(&source, &sha);
             prior
         });
+        let fresh = recopy || (is_new && prior.as_deref() != Some(sha.as_str()));
         if st.baseline_pending.remove(&source) {
             let changed_while_away = prior.as_ref().is_some_and(|p| *p != sha);
             if !opts.adopt_on_connect && !changed_while_away {
@@ -488,6 +491,16 @@ impl Hub {
             log::debug!(target: LOG, "{} already observed; re-checking whether any node still lacks it", payload.short());
         }
         let reason = self.policy.read().unwrap().reject_reason(&payload);
+        // NOTE: A new copy is newer than any clip still waiting, so a waiting clip must never be written after it (BUG-037).
+        // NOTE: A copy that the rules do not share still replaces what waits for its own device and domain.
+        if fresh {
+            let own = [Some(format!("node:{source}")), domain.as_ref().map(|d| format!("domain:{}", d.name))];
+            for key in self.outbox.keys() {
+                if reason.is_none() || own.iter().flatten().any(|k| *k == key) {
+                    self.outbox.clear(&key);
+                }
+            }
+        }
         if let Some(reason) = reason {
             self.stats.lock().unwrap().skipped += 1;
             log::info!(target: LOG, "skip clip from {source}: {reason}");

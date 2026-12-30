@@ -323,6 +323,55 @@ fn queued_write_waits_while_the_clipboard_cannot_be_opened() {
 }
 
 #[test]
+fn a_newer_delivery_drops_the_older_clip_still_queued() {
+    let s = setup(None, Policy::default());
+    *s.laptop.result.lock().unwrap() = WriteResult::Failed;
+    s.hub.on_clip(text("older", "phone"), false);
+    *s.laptop.result.lock().unwrap() = WriteResult::Ok;
+    s.hub.on_clip(text("newer", "phone"), false);
+    s.hub.tick();
+    assert_eq!(s.laptop.texts(), vec!["older", "newer"], "the queued older clip must not land on top of the newer one");
+}
+
+#[test]
+fn a_newer_delivery_to_a_domain_drops_the_older_clip_still_queued() {
+    let s = setup(Some(8.0), Policy::default());
+    for node in [&s.phone, &s.tab] {
+        *node.result.lock().unwrap() = WriteResult::Failed;
+    }
+    s.hub.on_clip(text("older", "laptop"), false);
+    for node in [&s.phone, &s.tab] {
+        *node.result.lock().unwrap() = WriteResult::Ok;
+    }
+    s.hub.on_clip(text("newer", "laptop"), false);
+    s.hub.tick();
+    assert_eq!(s.phone.texts(), vec!["older", "newer"], "the queued older clip must not land on top of the newer one");
+}
+
+#[test]
+fn a_copy_made_on_a_device_drops_the_clip_still_waiting_for_it() {
+    let s = setup(None, Policy::default());
+    *s.laptop.result.lock().unwrap() = WriteResult::Failed;
+    s.hub.on_clip(text("older", "phone"), false);
+    *s.laptop.result.lock().unwrap() = WriteResult::Ok;
+    s.hub.on_clip(text("copied here", "laptop"), false);
+    s.hub.tick();
+    assert_eq!(s.laptop.texts(), vec!["older"], "the waiting clip must not land on top of the copy made here");
+}
+
+#[test]
+fn a_late_report_of_an_old_clip_keeps_the_newer_one_waiting() {
+    let s = setup(None, Policy::default());
+    s.hub.on_clip(text("first", "phone"), false);
+    *s.laptop.result.lock().unwrap() = WriteResult::Failed;
+    s.hub.on_clip(text("second", "phone"), false);
+    s.hub.on_clip(text("first", "tab"), false);
+    *s.laptop.result.lock().unwrap() = WriteResult::Ok;
+    s.hub.tick();
+    assert_eq!(s.laptop.texts(), vec!["first", "second", "second"], "a late report of an old clip must not discard the newer one");
+}
+
+#[test]
 fn domain_falls_back_to_every_member_after_three_misses() {
     let s = setup(Some(0.0), Policy::default());
     for i in 0..3 {
