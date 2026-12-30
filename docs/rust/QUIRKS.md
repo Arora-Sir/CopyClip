@@ -40,6 +40,12 @@ Every row is a workaround that exists because a real failure was measured. A por
 | Explorer does not refresh | SHChangeNotify(SHCNE_CREATE or SHCNE_DELETE, SHCNF_PATHW) after each file | `windows_node._notify_shell` |
 | Activity needs the saved file | Remember the last 80 saved paths by hash | `WindowsNode._remember_saved` |
 
+## This PC's process
+
+| Quirk | What to reproduce | Where |
+| --- | --- | --- |
+| The window library exits the process at Windows shutdown, after its Exit event | Run the shutdown steps inside that event, once. Code after the event loop is not reached | `gui::run`, `daemon::run` (BUG-036) |
+
 ## Routing (hub)
 
 | Quirk | Constant | Where | Bug |

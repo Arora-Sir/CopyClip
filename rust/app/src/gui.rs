@@ -317,7 +317,7 @@ fn refresh_tray(app: &AppHandle) {
 }
 
 /// Run the tray and window event loop on this thread until Quit. Returns when the app exits.
-pub fn run(shell: Shell) {
+pub fn run(shell: Shell, on_exit: Arc<dyn Fn()>) {
     copyclip_platform::shell::allow_dark_menus();
     let open_ui = shell.open_ui;
     let shell = Arc::new(shell);
@@ -379,13 +379,11 @@ pub fn run(shell: Shell) {
             return;
         }
     };
-    // run_return hands control back after Quit, so the daemon can stop the hub, delete control.json and mark a clean exit.
-    app.run_return(|_app, event| {
-        if let RunEvent::ExitRequested { api, code, .. } = event {
-            // Closing the last window must not end the app. Only Quit (an explicit exit code) does.
-            if code.is_none() {
-                api.prevent_exit();
-            }
-        }
+    // run_return hands control back after Quit. A Windows shutdown or restart never returns, so `on_exit` runs inside the Exit event (BUG-036).
+    app.run_return(move |_app, event| match event {
+        // Closing the last window must not end the app. Only Quit (an explicit exit code) does.
+        RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
+        RunEvent::Exit => on_exit(),
+        _ => {}
     });
 }

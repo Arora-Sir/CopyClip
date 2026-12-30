@@ -8,6 +8,7 @@
 | tools | `tests/unit/` | Nothing outside the process | `python tools/run_tests.py` |
 | black-box | `tests/blackbox/` | A second daemon with its own mutex, free ports, temp state, an in-memory clipboard and two fake TCP devices | `python tools/run_tests.py --blackbox "<full path to copyclip.exe>"` |
 | backup | `test_rust_backup.py` | An isolated headless instance with temp files | `COPYCLIP_RUST_EXE=<full path> python tests/test_rust_backup.py` |
+| session end | `test_rust_session_end.py` | An isolated instance with temp files and a tray icon for a few seconds | `COPYCLIP_RUST_EXE=<full path under rust/target> python tests/test_rust_session_end.py` |
 | hotkeys | `test_rust_hotkeys_live.py` | An isolated instance, and real key presses on the desktop once it is idle for 15 seconds | `COPYCLIP_SYSTEM_TESTS=1 COPYCLIP_RUST_EXE=<full path> python tests/test_rust_hotkeys_live.py` |
 | device | `test_e2e.py`, `test_three_device.py`, `test_live_features.py`, `test_large_image_transfer.py`, `test_scroll_capture_live.py`, `benchmark_mesh_speed.py` | Real phones and tablets, and the real clipboard | `COPYCLIP_DEVICE_TESTS=1 python tools/run_tests.py --device tests/test_e2e.py` |
 

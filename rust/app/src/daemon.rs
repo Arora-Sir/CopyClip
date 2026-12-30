@@ -290,7 +290,7 @@ pub fn run(opts: Options) -> i32 {
             if let Err(e) = written {
                 log::error!(target: LOG, "could not write control.json: {e}");
             }
-            Some(s)
+            Some(Arc::new(s))
         }
         Err(e) => {
             log::error!(target: LOG, "control API could not start; the window and --status are unavailable: {e}");
@@ -301,8 +301,30 @@ pub fn run(opts: Options) -> i32 {
         log::info!(target: "copyclip.tray", "headless: no tray icon or window, stop with POST /api/quit");
     }
 
+    // NOTE: A Windows shutdown or restart never returns here, because the window library exits the process from inside its Exit event (BUG-036).
+    let shutdown: Arc<dyn Fn()> = {
+        let (server, push, hub, control_file, state_dir) = (server.clone(), push.clone(), hub.clone(), control_file.clone(), state_dir.clone());
+        let once = std::sync::Once::new();
+        Arc::new(move || {
+            once.call_once(|| {
+                if let Some(s) = &server {
+                    s.stop();
+                }
+                let _ = std::fs::remove_file(&control_file);
+                if let Some(p) = &push {
+                    p.stop();
+                }
+                hub.stop();
+                crate::logging::mark_clean_exit(&state_dir);
+            });
+        })
+    };
+
     match (&server, headless) {
-        (Some(s), false) => crate::gui::run(crate::gui::Shell { service: service.clone(), base_url: s.url(), token: s.token.clone(), open_ui: opts.open_ui }),
+        (Some(s), false) => {
+            let shell = crate::gui::Shell { service: service.clone(), base_url: s.url(), token: s.token.clone(), open_ui: opts.open_ui };
+            crate::gui::run(shell, shutdown.clone());
+        }
         _ => {
             let (lock, cv) = &*stop;
             let mut done = lock.lock().unwrap();
@@ -312,16 +334,8 @@ pub fn run(opts: Options) -> i32 {
         }
     }
 
-    if let Some(s) = &server {
-        s.stop();
-    }
-    let _ = std::fs::remove_file(&control_file);
-    if let Some(p) = &push {
-        p.stop();
-    }
-    hub.stop();
+    shutdown();
     guard.release();
-    crate::logging::mark_clean_exit(&state_dir);
     if restart_requested.load(Ordering::Relaxed) {
         crate::supervisor::RESTART_CODE
     } else {

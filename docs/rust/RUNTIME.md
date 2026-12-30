@@ -39,7 +39,7 @@ The worker holds `Local\CopyClipDaemonSingleton`, so two hubs can never run toge
 7. Start the hub (every node starts its own supervisor thread), then the push listener.
 8. Start the control API and write `state/control.json`.
 9. Run the tray message loop, or wait for `/api/quit` in headless.
-10. On exit: stop the API, delete `control.json`, stop the push listener and the hub, release the mutex, remove `running.marker`.
+10. On exit: stop the API, delete `control.json`, stop the push listener and the hub, release the mutex, remove `running.marker`. A Windows shutdown, restart or sign-out exits from inside the tray loop, so the same steps run in its Exit event (BUG-036).
 
 ## Restart, quit and autostart
 
