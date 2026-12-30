@@ -1,6 +1,6 @@
 # BUG-037: An older waiting clip could land on top of a newer one
 
-**Status:** OPEN. Fixed on 2026-12-30 with tests that fail without the fix, and checked in Windows Sandbox. Not yet seen in real use.
+**Status:** OPEN. Fixed on 2026-12-30 with tests that fail without the fix, released in 4.0.1 and checked in Windows Sandbox. Not yet seen in real use.
 
 ## What happened
 
@@ -13,6 +13,8 @@ A clip that could not be written yet waits in the outbox. A newer clip that was 
 | Unit test, write fails for the first clip and succeeds for the second | The device received `older`, `newer`, `older` |
 | Unit test, a new copy is made on the device while a clip waits for it | The device received the waiting clip after its own copy |
 | Sandbox with the released 4.0.0, clipboard held for 50 seconds | The newest clip never stayed on the clipboard |
+
+In the same Sandbox test on 4.0.1 the newest clip reached the clipboard after 0.5 seconds and was still there 5 seconds later.
 
 ## Cause
 

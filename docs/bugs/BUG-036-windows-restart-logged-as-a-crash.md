@@ -1,6 +1,6 @@
 # BUG-036: A Windows restart was logged as a crash
 
-**Status:** OPEN. Fixed on 2026-12-30 and checked both ways with a throwaway instance. Not yet seen across a real restart of this PC.
+**Status:** OPEN. Fixed on 2026-12-30, released in 4.0.1 and checked both ways with a throwaway instance. Not yet seen across a real restart of this PC.
 
 ## What happened
 

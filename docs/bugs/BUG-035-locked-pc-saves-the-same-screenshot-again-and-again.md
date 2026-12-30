@@ -1,6 +1,6 @@
 # BUG-035: While the PC was locked, one screenshot was saved again every 20 seconds
 
-**Status:** OPEN. Fixed on 2026-12-30 with tests. Not yet installed or confirmed by locking the PC.
+**Status:** OPEN. Fixed on 2026-12-30, released in 4.0.1 and checked in Windows Sandbox. Not yet confirmed by locking the PC.
 
 ## What happened
 
@@ -44,6 +44,16 @@ Two tests failed before the fix and pass after it: `screenshot_already_on_disk_i
 
 - A clip that arrives while the PC is locked is still tried once in full. It holds the router for about 4 seconds and writes a few log lines.
 - The list of saved files lives in memory. A picture still queued across a restart of CopyClip can be saved once more.
+
+## Checked in Windows Sandbox
+
+A test window held the clipboard for 50 seconds while a phone screenshot arrived, with 4.0.0 and then with the upgrade to 4.0.1.
+
+| Measure | 4.0.0 | 4.0.1 |
+| :--- | :--- | :--- |
+| Files for one screenshot | 3 after 50 seconds | 1 |
+| Failed image writes | 10 | 1 |
+| A second device got the next text | Not within the test | After 4.4 seconds |
 
 ## Still to confirm
 
