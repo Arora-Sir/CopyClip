@@ -49,6 +49,8 @@ pub trait ClipboardNode: Send + Sync {
     fn write(&self, payload: &ClipPayload) -> WriteResult;
     /// Ask the node to re-emit its current clip. On Android that is the whole catch-up.
     fn request_refresh(&self) {}
+    /// Interrupt offline backoff and retry connecting immediately.
+    fn wake(&self) {}
     fn last_error(&self) -> Option<String> {
         None
     }

@@ -394,7 +394,7 @@
         (st.domains || []).map((d) => h("div", { class: "dv" },
           h("div", { class: "tile" }, icon("pulse")),
           h("div", { class: "dm" }, h("div", { class: "dn" }, `${d.domain} sync group`, pill(d.healthy ? "ok" : "wn", d.healthy ? "Healthy" : "Degraded")),
-            h("div", { class: "ds", text: `Samsung Continuity mirroring. Representative: ${d.representative || "none"}` }))))));
+            h("div", { class: "ds", text: d.screenshot_warning ? `Samsung Continuity mirroring. Representative: ${d.representative || "none"}. ${d.screenshot_warning}` : `Samsung Continuity mirroring. Representative: ${d.representative || "none"}` }))))));
 
     const activityCard = h("section", { class: "card pn", "aria-label": "Recent activity" },
       h("div", { class: "ph" }, h("h2", { text: "Recent activity" }), h("button", { class: "btn sub", text: "View all", onclick: () => { location.hash = "#/activity"; } })),

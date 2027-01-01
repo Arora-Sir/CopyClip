@@ -103,7 +103,13 @@ fn serve(conn: TcpStream, key: &[u8], hub: &Hub) {
             return;
         }
     };
-    let reply = if payload.starts_with("STREAM ") { handle_stream(&payload, &mut r, &peer, hub) } else { handle_push(&payload, hub) };
+    let reply = if payload.starts_with("STREAM ") {
+        handle_stream(&payload, &mut r, &peer, hub)
+    } else if payload.starts_with("WAKE ") {
+        handle_wake(&payload, &peer, hub)
+    } else {
+        handle_push(&payload, hub)
+    };
     let _ = w.write_all(format!("{reply}\n").as_bytes());
     let _ = w.flush();
 }
@@ -154,6 +160,28 @@ fn handle_stream(line: &str, r: &mut impl Read, peer: &str, hub: &Hub) -> String
     "STREAM-OK".into()
 }
 
+fn handle_wake(line: &str, peer: &str, hub: &Hub) -> String {
+    let mut parts = line.split_whitespace();
+    let _verb = parts.next();
+    let Some(node_name) = parts.next() else {
+        return "WAKE-FAIL malformed".into();
+    };
+    if parts.next().is_some() {
+        return "WAKE-FAIL malformed".into();
+    }
+    if RESERVED.contains(&node_name) {
+        log::warn!(target: LOG, "wake from {peer} claimed reserved node name {:?}", node_name);
+        return "WAKE-FAIL reserved_name".into();
+    }
+    let Some(node) = hub.node(node_name) else {
+        log::debug!(target: LOG, "wake from {peer} for unknown node {:?}", node_name);
+        return "WAKE-FAIL unknown".into();
+    };
+    log::info!(target: LOG, "[{node_name}] wake ping received from {peer}");
+    node.wake();
+    "WAKE-OK".into()
+}
+
 fn handle_push(line: &str, hub: &Hub) -> String {
     let parts: Vec<&str> = line.splitn(5, ' ').collect();
     if parts.len() < 5 || parts[0] != "PUSH" {
@@ -174,5 +202,63 @@ fn handle_push(line: &str, hub: &Hub) -> String {
             log::error!(target: LOG, "push from {}: undecodable payload: {e}", parts[1]);
             "PUSH-FAIL undecodable".into()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use copyclip_core::activity::ActivityLog;
+    use copyclip_core::dedup::RecentClips;
+    use copyclip_core::hub::{HubOptions, HubParts};
+    use copyclip_core::model::WriteResult;
+    use copyclip_core::node::{ClipboardNode, NodeSink};
+    use copyclip_core::outbox::Outbox;
+    use copyclip_core::policy::Policy;
+    use std::sync::atomic::AtomicUsize;
+
+    struct WakeSpy {
+        name: String,
+        wakes: AtomicUsize,
+    }
+
+    impl ClipboardNode for WakeSpy {
+        fn name(&self) -> &str {
+            &self.name
+        }
+        fn subscribe(&self, _sink: Arc<dyn NodeSink>) {}
+        fn start(&self) {}
+        fn stop(&self) {}
+        fn available(&self) -> bool {
+            false
+        }
+        fn write(&self, _payload: &ClipPayload) -> WriteResult {
+            WriteResult::Unavailable
+        }
+        fn wake(&self) {
+            self.wakes.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    #[test]
+    fn handle_wake_wakes_matching_node_and_rejects_reserved_or_unknown() {
+        let phone = Arc::new(WakeSpy { name: "phone".into(), wakes: AtomicUsize::new(0) });
+        let tmp = std::env::temp_dir().join(format!("cc_wake_test_{}.json", std::process::id()));
+        let hub = Hub::new(HubParts {
+            nodes: vec![phone.clone()],
+            domains: vec![],
+            policy: Policy::default(),
+            outbox: Outbox::open(tmp.clone()),
+            dedup: RecentClips::new(90.0),
+            baseline: None,
+            activity: ActivityLog::new(10, false),
+            options: HubOptions::default(),
+        });
+        assert_eq!(handle_wake("WAKE phone", "192.0.2.1", &hub), "WAKE-OK");
+        assert_eq!(phone.wakes.load(Ordering::Relaxed), 1);
+        assert_eq!(handle_wake("WAKE laptop", "192.0.2.1", &hub), "WAKE-FAIL reserved_name");
+        assert_eq!(handle_wake("WAKE ghost", "192.0.2.1", &hub), "WAKE-FAIL unknown");
+        assert_eq!(handle_wake("WAKE phone extra", "192.0.2.1", &hub), "WAKE-FAIL malformed");
+        let _ = std::fs::remove_file(tmp);
     }
 }

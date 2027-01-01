@@ -482,6 +482,7 @@ pub struct DeviceSpec {
     pub label: Option<String>,
     pub tcp_host: Option<String>,
     pub tcp_port: Option<u16>,
+    pub availability: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -529,6 +530,7 @@ impl Settings {
                         label: d.get("label").and_then(Value::as_str).map(str::to_string),
                         tcp_host: d.get("tcp_host").and_then(Value::as_str).filter(|h| !h.is_empty()).map(str::to_string),
                         tcp_port: d.get("tcp_port").and_then(Value::as_u64).and_then(|p| u16::try_from(p).ok()),
+                        availability: d.get("availability").and_then(Value::as_str).filter(|a| !a.is_empty()).unwrap_or("always").to_string(),
                     })
                     .collect()
             })

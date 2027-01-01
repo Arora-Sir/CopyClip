@@ -74,6 +74,7 @@ pub fn build_hub(settings: &Settings, no_clipboard: bool) -> Arc<Hub> {
         key_hex: key.clone(),
         hub_host: hub_ip,
         push_port: settings.integer("push_port") as u16,
+        always_available: true,
     };
     let mut nodes: Vec<Arc<dyn ClipboardNode>> = vec![laptop];
     let mut android: Vec<Arc<AndroidNode>> = Vec::new();
@@ -91,7 +92,9 @@ pub fn build_hub(settings: &Settings, no_clipboard: bool) -> Arc<Hub> {
             let (device, dex, adb) = (dev.device.clone(), dex_path(settings), settings.text("adb").to_string());
             Arc::new(move || Box::new(AdbTransport::new(&device, dex.clone(), &adb)) as Box<dyn Transport>)
         };
-        let node = AndroidNode::new(&dev.name, factory, android_cfg.clone());
+        let mut dev_cfg = android_cfg.clone();
+        dev_cfg.always_available = dev.availability != "occasional";
+        let node = AndroidNode::new(&dev.name, factory, dev_cfg);
         android.push(node.clone());
         nodes.push(node);
     }

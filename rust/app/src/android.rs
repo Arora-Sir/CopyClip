@@ -39,6 +39,7 @@ pub struct AndroidSettings {
     pub key_hex: String,
     pub hub_host: String,
     pub push_port: u16,
+    pub always_available: bool,
 }
 
 struct Inbound {
@@ -76,6 +77,7 @@ pub struct AndroidNode {
     stream_port: Mutex<Option<u16>>,
     sink: Mutex<Option<Arc<dyn NodeSink>>>,
     stop: AtomicBool,
+    wake_gen: AtomicU64,
     stop_cv: (Mutex<()>, Condvar),
     me: Weak<AndroidNode>,
 }
@@ -98,6 +100,7 @@ impl AndroidNode {
             stream_port: Mutex::new(None),
             sink: Mutex::new(None),
             stop: AtomicBool::new(false),
+            wake_gen: AtomicU64::new(0),
             stop_cv: (Mutex::new(()), Condvar::new()),
             me: me.clone(),
         })
@@ -107,17 +110,23 @@ impl AndroidNode {
         self.sink.lock().unwrap().clone()
     }
 
-    /// Sleep that ends early on stop. True when stopping.
-    fn wait_or_stop(&self, secs: f64) -> bool {
+    /// Sleep that ends early on stop or wake. Returns (stopping, woken).
+    fn wait_or_stop(&self, secs: f64) -> (bool, bool) {
+        let seen = self.wake_gen.load(Ordering::Relaxed);
         let guard = self.stop_cv.0.lock().unwrap();
-        let _ = self.stop_cv.1.wait_timeout_while(guard, Duration::from_secs_f64(secs), |_| !self.stop.load(Ordering::Relaxed));
-        self.stop.load(Ordering::Relaxed)
+        let _ = self
+            .stop_cv
+            .1
+            .wait_timeout_while(guard, Duration::from_secs_f64(secs), |_| {
+                !self.stop.load(Ordering::Relaxed) && self.wake_gen.load(Ordering::Relaxed) == seen
+            });
+        (self.stop.load(Ordering::Relaxed), self.wake_gen.load(Ordering::Relaxed) != seen)
     }
 
     fn supervise(self: Arc<Self>) {
-        let (min, max) = {
+        let (min, max, always_available) = {
             let c = self.cfg.lock().unwrap();
-            (c.reconnect_min_s, c.reconnect_max_s)
+            (c.reconnect_min_s, c.reconnect_max_s, c.always_available)
         };
         let mut backoff = min;
         let mut failures = 0u32;
@@ -140,11 +149,19 @@ impl AndroidNode {
                     } else {
                         log::debug!(target: LOG, "[{}] connect failed ({failures} consecutive): {}", self.name, e.0);
                     }
-                    let cap = if failures > 5 { 120.0 } else { max };
-                    if self.wait_or_stop(backoff) {
+                    // NOTE: Always-available devices cap retry backoff at 15 s so they reconnect promptly after reboot or uncloak.
+                    let cap = if always_available {
+                        max.min(15.0)
+                    } else if failures > 5 {
+                        120.0
+                    } else {
+                        max
+                    };
+                    let (stopping, woken) = self.wait_or_stop(backoff);
+                    if stopping {
                         return;
                     }
-                    backoff = (backoff * 2.0).min(cap);
+                    backoff = if woken { min } else { (backoff * 2.0).min(cap) };
                     continue;
                 }
             };
@@ -165,10 +182,11 @@ impl AndroidNode {
             transport.close();
             if !self.stop.load(Ordering::Relaxed) {
                 log::warn!(target: LOG, "[{}] channel lost; reconnecting in {:.0}s", self.name, backoff);
-                if self.wait_or_stop(backoff) {
+                let (stopping, woken) = self.wait_or_stop(backoff);
+                if stopping {
                     return;
                 }
-                backoff = (backoff * 2.0).min(max);
+                backoff = if woken { min } else { (backoff * 2.0).min(max) };
             }
         }
     }
@@ -600,6 +618,15 @@ impl ClipboardNode for AndroidNode {
         if let Some(t) = self.transport.lock().unwrap().clone() {
             let _ = t.send_line("GET");
         }
+    }
+
+    fn wake(&self) {
+        if self.connected.load(Ordering::Relaxed) {
+            return;
+        }
+        self.wake_gen.fetch_add(1, Ordering::Relaxed);
+        self.stop_cv.1.notify_all();
+        log::info!(target: LOG, "[{}] wake received; retrying connection immediately", self.name);
     }
 
     fn last_error(&self) -> Option<String> {
